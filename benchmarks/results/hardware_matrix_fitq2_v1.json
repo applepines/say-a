@@ -1,0 +1,242 @@
+{
+  "schema_version": "1.0",
+  "verified_on_real_hardware": true,
+  "engine": "Say-A FITQ 2.0 Native Standalone (say-a)",
+  "license": "CC-BY-NC-SA-4.0",
+  "upstream_reference_note": "The `INT8 (ComfyUI-Drama3)` row cites upstream [`PedroMarinhoDev/ComfyUI-Drama3`](https://github.com/PedroMarinhoDev/ComfyUI-Drama3) (`cb44d7c`) published RTX 3090 specs (upstream also reports RTX 4090 INT8 `17.1 ms/step` / `2.7×` and RTX 3090 W4A8 `17.3 ms/step` / `2.7×`, `~32 GB` RAM).",
+  "entries": [
+    {
+      "model_id": "official_fp8",
+      "model": "Official FP8",
+      "gpu": "80 GB GPU (24 GB OOM)",
+      "backend": "PyTorch",
+      "placement": "Full VRAM",
+      "peak_vram_gib": 42.23,
+      "host_ram_gib": null,
+      "decode_ms_per_step": null,
+      "decode_rtx": 3.54,
+      "decode_note": "median",
+      "pareto_reference": true
+    },
+    {
+      "model_id": "int8_comfyui",
+      "model": "INT8 (ComfyUI-Drama3)",
+      "source_url": "https://github.com/PedroMarinhoDev/ComfyUI-Drama3",
+      "gpu": "RTX 3090 24G",
+      "backend": "upstream cb44d7c",
+      "placement": "RAM offload (16 GB cache)",
+      "peak_vram_gib": 20.30,
+      "peak_vram_note": "21.8 GB",
+      "host_ram_gib": null,
+      "host_ram_note": "~48 GB rec. (~30.1 GiB pinned)",
+      "decode_ms_per_step": 23.2,
+      "decode_rtx": 2.00,
+      "decode_note": "upstream",
+      "pareto_reference": false
+    },
+    {
+      "model_id": "gguf_q4_k",
+      "model": "GGUF Q4_K (audio.cpp)",
+      "gpu": "RTX 3090 24G",
+      "backend": "Vulkan",
+      "placement": "6 CPU layers",
+      "peak_vram_gib": 23.12,
+      "host_ram_gib": 4.56,
+      "decode_ms_per_step": null,
+      "decode_rtx": 1.81,
+      "pareto_reference": true
+    },
+    {
+      "model_id": "drama3-fitq2-4.00bpw",
+      "model": "Say-A 4.00bpw",
+      "gpu": "RTX 3090 Ti 24G",
+      "backend": "CUDA BF16",
+      "placement": "40/40 resident",
+      "peak_vram_gib": 17.69,
+      "host_ram_gib": 1.25,
+      "decode_ms_per_step": 8.55,
+      "decode_rtx": 5.43,
+      "pareto_reference": true
+    },
+    {
+      "model_id": "drama3-fitq2-4.00bpw",
+      "model": "Say-A 4.00bpw",
+      "gpu": "RTX 4060 Ti 16G",
+      "backend": "CUDA BF16",
+      "placement": "Auto offload (30/40 + LRU 83)",
+      "peak_vram_gib": 14.54,
+      "host_ram_gib": 5.61,
+      "decode_ms_per_step": 18.89,
+      "decode_rtx": 2.46,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-4.00bpw",
+      "model": "Say-A 4.00bpw",
+      "gpu": "AMD RX 9060 XT 16G",
+      "backend": "HIP WSL2",
+      "placement": "Auto offload (31/40 + LRU 90)",
+      "peak_vram_gib": 14.77,
+      "host_ram_gib": 5.25,
+      "decode_ms_per_step": 24.62,
+      "decode_rtx": 1.89,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-4.00bpw",
+      "model": "Say-A 4.00bpw",
+      "gpu": "RTX 5060 8G (sm_120)",
+      "backend": "CUDA BF16",
+      "placement": "Auto offload (0/40 + LRU 58)",
+      "peak_vram_gib": 7.11,
+      "host_ram_gib": 15.34,
+      "decode_ms_per_step": 27.55,
+      "decode_rtx": 1.69,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-4.00bpw",
+      "model": "Say-A 4.00bpw",
+      "gpu": "GTX 1070 8G (sm_61)",
+      "backend": "CUDA FP16",
+      "placement": "Auto offload (0/40 + LRU 61)",
+      "peak_vram_gib": 6.94,
+      "host_ram_gib": 15.32,
+      "decode_ms_per_step": 48.05,
+      "decode_rtx": 0.97,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "RTX 3090 Ti 24G",
+      "backend": "CUDA BF16",
+      "placement": "40/40 resident",
+      "peak_vram_gib": 12.83,
+      "host_ram_gib": 0.86,
+      "decode_ms_per_step": 8.33,
+      "decode_rtx": 5.57,
+      "pareto_reference": true
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "RTX 4060 Ti 16G",
+      "backend": "CUDA BF16",
+      "placement": "40/40 resident",
+      "peak_vram_gib": 12.83,
+      "host_ram_gib": 0.92,
+      "decode_ms_per_step": 14.73,
+      "decode_rtx": 3.15,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "AMD RX 9060 XT 16G",
+      "backend": "HIP WSL2",
+      "placement": "40/40 resident",
+      "peak_vram_gib": 12.68,
+      "host_ram_gib": 1.06,
+      "decode_ms_per_step": 21.29,
+      "decode_rtx": 2.18,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "RTX 3060 12G",
+      "backend": "CUDA BF16",
+      "placement": "Auto offload (28/40 + LRU 81)",
+      "peak_vram_gib": 10.90,
+      "host_ram_gib": 3.92,
+      "decode_ms_per_step": 15.82,
+      "decode_rtx": 2.93,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "RTX 5060 8G (sm_120)",
+      "backend": "CUDA BF16",
+      "placement": "Auto offload (2/40 + LRU 80)",
+      "peak_vram_gib": 7.09,
+      "host_ram_gib": 9.91,
+      "decode_ms_per_step": 18.64,
+      "decode_rtx": 2.49,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "RTX 2080 SUPER 8G (sm_75)",
+      "backend": "CUDA FP16",
+      "placement": "Auto offload (2/40 + LRU 81)",
+      "peak_vram_gib": 6.85,
+      "host_ram_gib": 9.83,
+      "decode_ms_per_step": 26.28,
+      "decode_rtx": 1.77,
+      "pareto_reference": false
+    },
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "GTX 1070 8G (sm_61)",
+      "backend": "CUDA FP16",
+      "placement": "Auto offload (3/40 + LRU 80)",
+      "peak_vram_gib": 6.91,
+      "host_ram_gib": 9.61,
+      "decode_ms_per_step": 34.76,
+      "decode_rtx": 1.34,
+      "pareto_reference": false
+    }
+  ],
+  "vram_cap_compatibility_runs": [
+    {
+      "model_id": "drama3-fitq2-2.73bpw",
+      "model": "Say-A 2.73bpw",
+      "gpu": "GTX 1070 8G (sm_61)",
+      "cap_flag": "--vram-cap 6144",
+      "cap_tier": "6 GB cap sim",
+      "backend": "CUDA FP16",
+      "placement": "Auto offload (0/40 + LRU 65)",
+      "peak_vram_gib": 5.96,
+      "host_ram_gib": 10.17,
+      "decode_ms_per_step": 39.01,
+      "decode_rtx": 1.19,
+      "cross_tier_max_abs_vs_full": 0.0,
+      "clipping_pct": 0.0
+    }
+  ],
+  "native_streaming_ttfa": {
+    "gpu": "RTX 3090 Ti 24G (CUDA BF16, GPU DAC enc+dec)",
+    "endpoint": "POST /api/stream",
+    "first_chunk_frames": 8,
+    "first_chunk_audio_ms": 371.5,
+    "runs_per_point": 5,
+    "entries": [
+      {
+        "model_id": "drama3-fitq2-4.00bpw",
+        "model": "Say-A 4.00bpw",
+        "peak_vram_enc_gpu_gib": 18.83,
+        "zero_ref_ttfa_median_ms": 151.1,
+        "zero_ref_prefill_median_ms": 70.8,
+        "zero_ref_rtx_median": 4.87,
+        "ref10s_cold_gpu_enc_ttfa_ms": 636.4,
+        "ref10s_cached_ttfa_median_ms": 430.1,
+        "ref10s_cached_prefill_median_ms": 334.4
+      },
+      {
+        "model_id": "drama3-fitq2-2.73bpw",
+        "model": "Say-A 2.73bpw",
+        "peak_vram_enc_gpu_gib": 13.95,
+        "zero_ref_ttfa_median_ms": 149.3,
+        "zero_ref_prefill_median_ms": 70.2,
+        "zero_ref_rtx_median": 4.83,
+        "ref10s_cold_gpu_enc_ttfa_ms": 591.9,
+        "ref10s_cached_ttfa_median_ms": 419.4,
+        "ref10s_cached_prefill_median_ms": 326.3
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+Say-A (say-a) — Universal Low-VRAM & Cross-GPU/CPU TTS Inference Engine & Studio
+Copyright 2026 Say-A Contributors
+
+Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International License (CC BY-NC-SA 4.0); see LICENSE.
+You may NOT use this software or derivative works for commercial purposes
+without separate written permission from the copyright holders.
+Redistributions or derivative works MUST:
+  1. Give appropriate credit and retain this NOTICE and original copyright notices.
+  2. Indicate if changes were made.
+  3. Distribute any contributions under the same CC BY-NC-SA 4.0 license.
+
+Upstream Permissive Open-Source Attributions (unchanged under their original licenses):
+- `yyjson` — MIT License (`native/fitq2/third_party/yyjson/LICENSE`)
+- `utf8proc` — MIT License (`native/fitq2/third_party/utf8proc/LICENSE.md`)
+- `llama.cpp` tokenizer core — MIT License (`native/fitq2/third_party/llama_tokenizer/LICENSE`)
+- `0xShug0/audio.cpp` — Apache License 2.0 (optional GGUF TTS/audio runtime integration)
+- `Morrowmake/fitq` — Apache License 2.0 (upstream quantization tooling reference)
+- `GPT-SoVITS` (`api_v2` HTTP protocol) — MIT License
+- `Irodori-TTS` — permissive upstream integration
+
+Separate Model Weight Licenses:
+- Model weights are NOT covered by Say-A's CC BY-NC-SA 4.0 software license.
+- When using Fish Audio Drama 3 weights (`*.safetensors`, `*.gguf`, `*.fitq`):
+  "These Fish Audio Materials are licensed under the Fish Audio Community
+  License, Version 1.0. Copyright © 39 AI, INC. All Rights Reserved."
+  Built with Fish Audio.

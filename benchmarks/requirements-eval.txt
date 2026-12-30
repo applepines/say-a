@@ -1,0 +1,10 @@
+# Evaluation-only dependencies (kept strictly separate from Say-A 0-PyTorch core; Zero-GPL Apache/MIT/BSD only)
+torch>=2.2
+torchaudio>=2.2
+transformers>=4.45
+onnxruntime>=1.18
+scipy>=1.11
+numpy>=1.26
+whisper-normalizer>=0.1.12
+matplotlib>=3.8
+huggingface_hub>=0.24

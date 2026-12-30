@@ -1,0 +1,18 @@
+{"case_id": "01_noref_ko_plain", "lang": "ko", "category": "plain", "ref_key": "none", "text": "안녕하세요, 오늘은 맑고 선선한 가을 날씨입니다. 잠시 창문을 열고 바람을 느껴 보세요."}
+{"case_id": "02_noref_ko_nums", "lang": "ko", "category": "plain", "ref_key": "none", "text": "2026년 12월 14일 오후 3시 30분, 회의실 402호에서 평균 지연 시간 180밀리초 결과를 검토합니다."}
+{"case_id": "03_noref_ja_plain", "lang": "ja", "category": "plain", "ref_key": "none", "text": "おはようございます。今日はとても良い天気なので、少しだけ散歩に出かけましょうか。"}
+{"case_id": "04_noref_ja_nums", "lang": "ja", "category": "plain", "ref_key": "none", "text": "2026年12月14日の午後3時30分から、第2会議室で新しい設計の打ち合わせを行います。"}
+{"case_id": "05_noref_en_plain", "lang": "en", "category": "plain", "ref_key": "none", "text": "Good morning everyone. Today we are evaluating audio synthesis quality across low-bit quantization formats."}
+{"case_id": "06_noref_en_nums", "lang": "en", "category": "plain", "ref_key": "none", "text": "On December 14, 2026 at 3:30 PM, flight 408 will depart from gate 12 for a two-hour journey."}
+{"case_id": "07_noref_ko_long5", "lang": "ko", "category": "expressive", "ref_key": "none", "text": "우리 둘만 있는 줄 알았는데... [whisper] 문 건너편에 누군가 서 있는 것 같아. [angry] 또 장난치는 거라면 진짜 가만 안 둘 거야! [pause] 잠깐, 저거 음악 소리 아니야? [excited] 내 생일 기억하고 있었던 거야?! [laughs] 하루 종일 까먹은 줄 알고 엄청 서운했단 말이야."}
+{"case_id": "08_noref_ja_long4", "lang": "ja", "category": "expressive", "ref_key": "none", "text": "[whisper] ねえ、ちょっと静かにして。廊下の向こうから音が聞こえない？ [pause] あれ、この音楽はもしかして… [excited] 私の誕生日、ちゃんと覚えていてくれたの！？ [laughs] ずっと忘れられたのかと思って拗ねてたんだから！"}
+{"case_id": "09_noref_en_long5", "lang": "en", "category": "expressive", "ref_key": "none", "text": "I thought we were completely alone in the studio tonight. [whisper] Wait, do you hear footsteps right outside the door? [angry] If this is another prank, I am not laughing! [pause] Hold on, is that music playing? [excited] You actually remembered my birthday?! [laughs] I cannot believe you kept it a secret all day."}
+{"case_id": "10_same_ko_ko_plain", "lang": "ko", "category": "plain", "ref_key": "ko", "text": "서울역에서 출발하는 고속 열차는 대전과 동대구를 거쳐 부산역에 정확히 두 시간 사십 분 뒤에 도착합니다."}
+{"case_id": "11_same_ja_ja_plain", "lang": "ja", "category": "plain", "ref_key": "ja", "text": "東京駅を出発した新幹線は、名古屋と京都を経由しておよそ二時間半で新大阪に到着します。"}
+{"case_id": "12_same_en_en_plain", "lang": "en", "category": "plain", "ref_key": "en", "text": "Our streaming server keeps peak memory under fourteen gigabytes while delivering consistent pronunciation and natural prosody."}
+{"case_id": "13_cross_ko_ja_plain", "lang": "ja", "category": "plain", "ref_key": "ko", "text": "音声合成エンジンの応答速度を改善し、低メモリのノートパソコンでも安定して動作するように最適化しました。"}
+{"case_id": "14_cross_ko_en_expr", "lang": "en", "category": "expressive", "ref_key": "ko", "text": "[chuckles] Wait a second, did you really finish the entire benchmark before lunch? [laughs] That is genuinely impressive!"}
+{"case_id": "15_cross_ja_ko_expr", "lang": "ko", "category": "expressive", "ref_key": "ja", "text": "[sighs] 오늘 정말 긴 하루였네요. [laughs] 그래도 끝까지 해냈으니까 잠깐 쉬면서 커피 한 잔 마셔요."}
+{"case_id": "16_cross_ja_en_plain", "lang": "en", "category": "plain", "ref_key": "ja", "text": "Please double-check the checksums, verify every test case, and archive the final measurements in JSON format."}
+{"case_id": "17_cross_en_ko_plain", "lang": "ko", "category": "plain", "ref_key": "en", "text": "데이터 처리 파이프라인의 메모리 사용량은 13.4기가바이트로 측정되었으며 모든 검증 테스트를 통과했습니다."}
+{"case_id": "18_cross_en_ja_expr", "lang": "ja", "category": "expressive", "ref_key": "en", "text": "[sighs] 今日も本当に忙しかったね。 [laughs] せっかく終わったんだから、温かいお茶でも飲みながらゆっくり話そうよ。"}

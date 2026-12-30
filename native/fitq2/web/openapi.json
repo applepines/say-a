@@ -1,0 +1,927 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Say-A TTS API",
+    "version": "1.0.0",
+    "description": "Standalone zero-Python CUDA/HIP TTS server with real-time PCM16 streaming, multi-speaker dialogue synthesis, FIFO concurrency queueing, batch synthesis, and automatic model switching."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check (returns 503 if model is unloaded/degraded)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "503": {
+            "description": "Model unloaded / degraded"
+          }
+        }
+      }
+    },
+    "/api/info": {
+      "get": {
+        "summary": "GPU, active model, available models, VRAM, system RAM, tunnel state, and reference presets info",
+        "responses": {
+          "200": {
+            "description": "JSON status"
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "summary": "List available local checkpoints and active model (OpenAI-compatible)",
+        "responses": {
+          "200": {
+            "description": "JSON model list"
+          }
+        }
+      }
+    },
+    "/api/model/switch": {
+      "post": {
+        "summary": "Switch active GPU checkpoint live",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Switched model info"
+          },
+          "404": {
+            "description": "Model not found"
+          },
+          "429": {
+            "description": "Queue full or timeout"
+          }
+        }
+      }
+    },
+    "/v1/tts": {
+      "post": {
+        "summary": "Synthesize speech (WAV or raw 44.1 kHz PCM16) with automatic model switching",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Optional target model ID (auto-switches if different from currently loaded model)"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "x-max-utf8-bytes": 8000,
+                    "description": "Script text (1..8000 UTF-8 bytes; supports <|speaker:N|> multi-speaker turns and [acting] tags)"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "wav",
+                      "pcm"
+                    ],
+                    "default": "wav"
+                  },
+                  "references": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "x-max-items-per-speaker": 4,
+                    "description": "Up to 16 reference objects total, up to 4 per effective speaker (unstructured single-voice synthesis accepts up to 4 references)",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "description": "Server reference preset name (from --ref-dir)"
+                        },
+                        "wav_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded WAV (max 16 MiB)"
+                        },
+                        "audio_base64": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "pcm16_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded 44.1 kHz mono PCM16 (max 4 MiB)"
+                        },
+                        "audio": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Optional reference transcript (max 2000 UTF-8 bytes; supports leading <|speaker:N|> tag for dialogue)"
+                        },
+                        "transcript": {
+                          "type": "string",
+                          "description": "Alias for text"
+                        },
+                        "no_preset_transcript": {
+                          "type": "boolean",
+                          "description": "When true, disables automatic server-side preset transcript fallback when text is blank"
+                        },
+                        "speaker_id": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Optional speaker slot (0..15; -1 infers from transcript tag or defaults to 0)"
+                        },
+                        "slot": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Alias for speaker_id"
+                        },
+                        "start_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim start offset (seconds)"
+                        },
+                        "trim_start": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for start_sec"
+                        },
+                        "end_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim end offset (seconds, min 0.2s, max 30s kept)"
+                        },
+                        "trim_end": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for end_sec"
+                        }
+                      }
+                    }
+                  },
+                  "ref_preset": {
+                    "type": "string"
+                  },
+                  "ref_wav_b64": {
+                    "type": "string"
+                  },
+                  "ref_pcm16_b64": {
+                    "type": "string"
+                  },
+                  "ref_start_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Optional start offset in seconds for top-level reference"
+                  },
+                  "ref_end_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Optional end offset in seconds for top-level reference"
+                  },
+                  "ref_text": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.5
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "top_p": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.0
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "default": -1,
+                    "minimum": -1,
+                    "maximum": 2147483647
+                  },
+                  "max_frames": {
+                    "type": "integer",
+                    "default": 768,
+                    "minimum": 0,
+                    "maximum": 1536,
+                    "description": "Per-take max frames (0 = auto; otherwise 32..1536; aggregate request cap = 4096)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "audio/wav or audio/pcm binary payload (FIFO queue up to 16 pending)"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Requested model not found"
+          },
+          "429": {
+            "description": "Synthesis queue full or wait timeout exceeded"
+          }
+        }
+      }
+    },
+    "/v1/audio/speech": {
+      "post": {
+        "summary": "OpenAI-compatible speech synthesis endpoint (WAV or PCM16)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Checkpoint ID, alias, or generic OpenAI alias (tts-1, tts-1-hd)"
+                  },
+                  "input": {
+                    "type": "string",
+                    "minLength": 1,
+                    "x-max-utf8-bytes": 8000,
+                    "description": "Script text (1..8000 UTF-8 bytes)"
+                  },
+                  "voice": {
+                    "type": "string",
+                    "description": "Optional server reference preset name"
+                  },
+                  "response_format": {
+                    "type": "string",
+                    "enum": [
+                      "wav",
+                      "pcm"
+                    ],
+                    "default": "wav"
+                  },
+                  "references": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "x-max-items-per-speaker": 4,
+                    "description": "Up to 16 reference objects total, up to 4 per effective speaker (unstructured single-voice synthesis accepts up to 4 references)",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "description": "Server reference preset name (from --ref-dir)"
+                        },
+                        "wav_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded WAV (max 16 MiB)"
+                        },
+                        "audio_base64": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "pcm16_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded 44.1 kHz mono PCM16 (max 4 MiB)"
+                        },
+                        "audio": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Optional reference transcript (max 2000 UTF-8 bytes; supports leading <|speaker:N|> tag for dialogue)"
+                        },
+                        "transcript": {
+                          "type": "string",
+                          "description": "Alias for text"
+                        },
+                        "no_preset_transcript": {
+                          "type": "boolean",
+                          "description": "When true, disables automatic server-side preset transcript fallback when text is blank"
+                        },
+                        "speaker_id": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Optional speaker slot (0..15; -1 infers from transcript tag or defaults to 0)"
+                        },
+                        "slot": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Alias for speaker_id"
+                        },
+                        "start_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim start offset (seconds)"
+                        },
+                        "trim_start": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for start_sec"
+                        },
+                        "end_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim end offset (seconds, min 0.2s, max 30s kept)"
+                        },
+                        "trim_end": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for end_sec"
+                        }
+                      }
+                    }
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.5
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "top_p": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.0
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "default": -1,
+                    "minimum": -1,
+                    "maximum": 2147483647
+                  },
+                  "max_frames": {
+                    "type": "integer",
+                    "default": 768,
+                    "minimum": 0,
+                    "maximum": 1536,
+                    "description": "Per-take max frames (0 = auto; otherwise 32..1536; aggregate request cap = 4096)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "audio/wav or audio/pcm binary payload"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Requested model not found"
+          },
+          "429": {
+            "description": "Synthesis queue full or wait timeout exceeded"
+          }
+        }
+      }
+    },
+    "/v1/tts/batch": {
+      "post": {
+        "summary": "Synthesize a batch of 1..32 texts sequentially (amortizes shared reference encoding & auto-switches model once)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "wav",
+                      "pcm"
+                    ],
+                    "default": "wav"
+                  },
+                  "references": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "x-max-items-per-speaker": 4,
+                    "description": "Up to 16 reference objects total, up to 4 per effective speaker (unstructured single-voice synthesis accepts up to 4 references)",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "description": "Server reference preset name (from --ref-dir)"
+                        },
+                        "wav_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded WAV (max 16 MiB)"
+                        },
+                        "audio_base64": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "pcm16_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded 44.1 kHz mono PCM16 (max 4 MiB)"
+                        },
+                        "audio": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Optional reference transcript (max 2000 UTF-8 bytes; supports leading <|speaker:N|> tag for dialogue)"
+                        },
+                        "transcript": {
+                          "type": "string",
+                          "description": "Alias for text"
+                        },
+                        "no_preset_transcript": {
+                          "type": "boolean",
+                          "description": "When true, disables automatic server-side preset transcript fallback when text is blank"
+                        },
+                        "speaker_id": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Optional speaker slot (0..15; -1 infers from transcript tag or defaults to 0)"
+                        },
+                        "slot": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Alias for speaker_id"
+                        },
+                        "start_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim start offset (seconds)"
+                        },
+                        "trim_start": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for start_sec"
+                        },
+                        "end_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim end offset (seconds, min 0.2s, max 30s kept)"
+                        },
+                        "trim_end": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for end_sec"
+                        }
+                      }
+                    }
+                  },
+                  "ref_preset": {
+                    "type": "string"
+                  },
+                  "ref_wav_b64": {
+                    "type": "string"
+                  },
+                  "ref_pcm16_b64": {
+                    "type": "string"
+                  },
+                  "ref_start_sec": {
+                    "type": "number",
+                    "minimum": 0.0
+                  },
+                  "ref_end_sec": {
+                    "type": "number",
+                    "minimum": 0.0
+                  },
+                  "ref_text": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.5
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "top_p": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.0
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "default": -1,
+                    "minimum": -1,
+                    "maximum": 2147483647
+                  },
+                  "max_frames": {
+                    "type": "integer",
+                    "default": 768,
+                    "minimum": 0,
+                    "maximum": 1536,
+                    "description": "Per-take max frames (0 = auto; otherwise 32..1536; aggregate request cap = 4096)"
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 8000
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "text"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "x-max-utf8-bytes": 8000,
+                              "description": "Item script text (1..8000 UTF-8 bytes)"
+                            },
+                            "references": {
+                              "type": "array",
+                              "maxItems": 16,
+                              "x-max-items-per-speaker": 4,
+                              "description": "Up to 16 reference objects total, up to 4 per effective speaker (unstructured single-voice synthesis accepts up to 4 references)",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "preset": {
+                                    "type": "string",
+                                    "description": "Server reference preset name (from --ref-dir)"
+                                  },
+                                  "wav_b64": {
+                                    "type": "string",
+                                    "description": "Base64-encoded WAV (max 16 MiB)"
+                                  },
+                                  "audio_base64": {
+                                    "type": "string",
+                                    "description": "Alias for wav_b64"
+                                  },
+                                  "pcm16_b64": {
+                                    "type": "string",
+                                    "description": "Base64-encoded 44.1 kHz mono PCM16 (max 4 MiB)"
+                                  },
+                                  "audio": {
+                                    "type": "string",
+                                    "description": "Alias for wav_b64"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "description": "Optional reference transcript (max 2000 UTF-8 bytes; supports leading <|speaker:N|> tag for dialogue)"
+                                  },
+                                  "transcript": {
+                                    "type": "string",
+                                    "description": "Alias for text"
+                                  },
+                                  "no_preset_transcript": {
+                                    "type": "boolean",
+                                    "description": "When true, disables automatic server-side preset transcript fallback when text is blank"
+                                  },
+                                  "speaker_id": {
+                                    "type": "integer",
+                                    "minimum": -1,
+                                    "maximum": 15,
+                                    "description": "Optional speaker slot (0..15; -1 infers from transcript tag or defaults to 0)"
+                                  },
+                                  "slot": {
+                                    "type": "integer",
+                                    "minimum": -1,
+                                    "maximum": 15,
+                                    "description": "Alias for speaker_id"
+                                  },
+                                  "start_sec": {
+                                    "type": "number",
+                                    "minimum": 0.0,
+                                    "description": "Optional trim start offset (seconds)"
+                                  },
+                                  "trim_start": {
+                                    "type": "number",
+                                    "minimum": 0.0,
+                                    "description": "Alias for start_sec"
+                                  },
+                                  "end_sec": {
+                                    "type": "number",
+                                    "minimum": 0.0,
+                                    "description": "Optional trim end offset (seconds, min 0.2s, max 30s kept)"
+                                  },
+                                  "trim_end": {
+                                    "type": "number",
+                                    "minimum": 0.0,
+                                    "description": "Alias for end_sec"
+                                  }
+                                }
+                              }
+                            },
+                            "temperature": {
+                              "type": "number",
+                              "default": 0.8,
+                              "minimum": 0.05,
+                              "maximum": 1.5
+                            },
+                            "top_k": {
+                              "type": "integer",
+                              "default": 30,
+                              "minimum": 1,
+                              "maximum": 200
+                            },
+                            "top_p": {
+                              "type": "number",
+                              "default": 0.8,
+                              "minimum": 0.05,
+                              "maximum": 1.0
+                            },
+                            "seed": {
+                              "type": "integer",
+                              "default": -1,
+                              "minimum": -1,
+                              "maximum": 2147483647
+                            },
+                            "max_frames": {
+                              "type": "integer",
+                              "default": 768,
+                              "minimum": 0,
+                              "maximum": 1536,
+                              "description": "Per-take max frames (0 = auto; otherwise 32..1536; aggregate request cap = 4096)"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON batch response with base64 audio items (max 32 MiB cumulative audio)"
+          },
+          "400": {
+            "description": "Invalid batch payload"
+          },
+          "404": {
+            "description": "Requested model not found"
+          },
+          "429": {
+            "description": "Synthesis queue full or wait timeout exceeded"
+          }
+        }
+      }
+    },
+    "/api/stream": {
+      "post": {
+        "summary": "Real-time chunked binary PCM16 streaming (J/P/D/E framed)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Optional target model ID (auto-switches if different from currently loaded model)"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "x-max-utf8-bytes": 8000,
+                    "description": "Script text (1..8000 UTF-8 bytes; supports <|speaker:N|> multi-speaker turns and [acting] tags)"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "wav",
+                      "pcm"
+                    ],
+                    "default": "wav"
+                  },
+                  "references": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "x-max-items-per-speaker": 4,
+                    "description": "Up to 16 reference objects total, up to 4 per effective speaker (unstructured single-voice synthesis accepts up to 4 references)",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "description": "Server reference preset name (from --ref-dir)"
+                        },
+                        "wav_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded WAV (max 16 MiB)"
+                        },
+                        "audio_base64": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "pcm16_b64": {
+                          "type": "string",
+                          "description": "Base64-encoded 44.1 kHz mono PCM16 (max 4 MiB)"
+                        },
+                        "audio": {
+                          "type": "string",
+                          "description": "Alias for wav_b64"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Optional reference transcript (max 2000 UTF-8 bytes; supports leading <|speaker:N|> tag for dialogue)"
+                        },
+                        "transcript": {
+                          "type": "string",
+                          "description": "Alias for text"
+                        },
+                        "no_preset_transcript": {
+                          "type": "boolean",
+                          "description": "When true, disables automatic server-side preset transcript fallback when text is blank"
+                        },
+                        "speaker_id": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Optional speaker slot (0..15; -1 infers from transcript tag or defaults to 0)"
+                        },
+                        "slot": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 15,
+                          "description": "Alias for speaker_id"
+                        },
+                        "start_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim start offset (seconds)"
+                        },
+                        "trim_start": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for start_sec"
+                        },
+                        "end_sec": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Optional trim end offset (seconds, min 0.2s, max 30s kept)"
+                        },
+                        "trim_end": {
+                          "type": "number",
+                          "minimum": 0.0,
+                          "description": "Alias for end_sec"
+                        }
+                      }
+                    }
+                  },
+                  "ref_preset": {
+                    "type": "string"
+                  },
+                  "ref_wav_b64": {
+                    "type": "string"
+                  },
+                  "ref_pcm16_b64": {
+                    "type": "string"
+                  },
+                  "ref_start_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Optional start offset in seconds for top-level reference"
+                  },
+                  "ref_end_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Optional end offset in seconds for top-level reference"
+                  },
+                  "ref_text": {
+                    "type": "string"
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.5
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "top_p": {
+                    "type": "number",
+                    "default": 0.8,
+                    "minimum": 0.05,
+                    "maximum": 1.0
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "default": -1,
+                    "minimum": -1,
+                    "maximum": 2147483647
+                  },
+                  "max_frames": {
+                    "type": "integer",
+                    "default": 768,
+                    "minimum": 0,
+                    "maximum": 1536,
+                    "description": "Per-take max frames (0 = auto; otherwise 32..1536; aggregate request cap = 4096)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Chunked framed PCM16 stream"
+          }
+        }
+      }
+    },
+    "/api/cancel": {
+      "post": {
+        "summary": "Cancel a specific active generation by request_id",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "request_id"
+                ],
+                "properties": {
+                  "request_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation result"
+          },
+          "400": {
+            "description": "Missing or invalid positive integer request_id"
+          }
+        }
+      }
+    }
+  }
+}

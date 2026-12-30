@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Say-A · API Docs</title>
+<style>
+:root,[data-theme="light"]{
+  --bg:#eef2f7;--card:#ffffff;--card2:#f8fafc;--line:#dce3ee;--line2:#c0ccd9;
+  --fg:#161d26;--muted:#4b5565;--muted2:#838f9f;--acc:#2563eb;--acc-soft:#eff6ff;--acc-line:#bfdbfe;
+  --code:#f5f7fb;--green:#16a34a;--shadow:0 2px 8px rgba(15,23,42,.05);color-scheme:light;
+}
+[data-theme="dark"]{
+  --bg:#0b0f17;--card:#131a26;--card2:#1a2333;--line:#27344b;--line2:#364765;
+  --fg:#eef2f8;--muted:#a3b3cc;--muted2:#7183a0;--acc:#4f8cff;--acc-soft:rgba(79,140,255,.14);--acc-line:rgba(79,140,255,.35);
+  --code:#0e1420;--green:#22c55e;--shadow:0 4px 16px rgba(0,0,0,.32);color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.nav{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line)}
+.nav-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:16px;letter-spacing:-.02em}
+.logo{width:28px;height:28px;border-radius:8px;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center}
+.hdr-right{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.tbtn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:9px;font-size:12.5px;font-weight:600;background:var(--card2);border:1px solid var(--line2);color:var(--fg);cursor:pointer;text-decoration:none}
+.tbtn:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 52px}
+.hero{margin-bottom:18px}
+.hero h1{margin:0 0 4px;font-size:22px;letter-spacing:-.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
+.ep{display:flex;align-items:center;gap:9px;margin-bottom:8px;flex-wrap:wrap}
+.ep-list{display:flex;flex-direction:column;gap:8px}
+.badge{padding:2.5px 8px;border-radius:6px;font-size:11.5px;font-weight:700;color:#fff;letter-spacing:.02em}
+.get{background:var(--green)}.post{background:var(--acc)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+code.path{background:var(--card2);border:1px solid var(--line);padding:2px 7px;border-radius:6px;font-weight:600}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;margin:8px 0 0;line-height:1.5}
+.muted{color:var(--muted);font-size:13px}
+.try-row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:220px;background:var(--card2);color:var(--fg);border:1px solid var(--line2);border-radius:9px;padding:8.5px 12px;font:inherit;outline:none}
+input[type=text]:focus{border-color:var(--acc)}
+button.run{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:8.5px 16px;font-weight:700;cursor:pointer;font-size:13.5px}
+button.run:disabled{opacity:.5;cursor:not-allowed}
+audio{width:100%;margin-top:10px}
+.footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted2)}
+.footer a{color:var(--muted);text-decoration:none}
+.footer a:hover{color:var(--acc);text-decoration:underline}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-in">
+    <div class="brand">
+      <span class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></span>
+      <span>Say-A · API Docs</span>
+    </div>
+    <div class="hdr-right">
+      <a class="tbtn" href="/" id="backConsole">← Console</a>
+      <a class="tbtn" href="/openapi.json" target="_blank" rel="noopener">OpenAPI JSON</a>
+      <button class="tbtn" id="langBtn" type="button">English</button>
+      <button class="tbtn" id="themeBtn" type="button"></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>REST &amp; Streaming API</h1>
+    <div class="muted" id="subHdr"></div>
+  </div>
+
+  <div class="card">
+    <div class="ep"><span class="badge post">POST</span><code class="path">/v1/tts</code><span class="muted" id="dTts"></span></div>
+    <div class="ep"><span class="badge post">POST</span><code class="path">/v1/audio/speech</code><span class="muted" id="dOai"></span></div>
+    <div class="ep"><span class="badge post">POST</span><code class="path">/v1/tts/batch</code><span class="muted" id="dBatch"></span></div>
+    <pre id="curlTts"></pre>
+    <div class="try-row">
+      <input type="text" id="tryText" value="안녕하세요! Say-A 네이티브 REST API 테스트입니다.">
+      <button class="run" id="tryBtn" type="button">Try /v1/tts</button>
+    </div>
+    <div class="muted" id="tryStatus" style="margin-top:8px"></div>
+    <audio id="tryAudio" controls style="display:none"></audio>
+  </div>
+
+  <div class="card">
+    <div class="ep"><span class="badge post">POST</span><code class="path">/api/stream</code><span class="muted" id="dStream"></span></div>
+    <pre>Request JSON:
+{
+  "text": "&lt;|speaker:0|&gt; 안녕하세요!\n&lt;|speaker:1|&gt; 반갑습니다!",
+  "references": [             // optional; up to 4 per speaker (16 total)
+    {
+      "speaker_id": 0,        // 0..15 (omit or -1 for single speaker)
+      "preset": "ref.wav",    // server --ref-dir preset (or use wav_b64 / pcm16_b64)
+      "start_sec": 0.0,       // optional trim start (min 0.2s kept)
+      "end_sec": 0.0,         // optional trim end (0 = full, capped at 30s)
+      "text": ""              // optional transcript override
+    }
+  ],
+  "temperature": 0.8,         // 0.05..1.5
+  "top_k": 30,                // 1..200
+  "top_p": 0.8,               // 0.05..1.0
+  "seed": -1,                 // -1 = random
+  "max_frames": 0             // 0 = auto per turn, or 32..1536 (1 frame = 46.44 ms)
+}
+
+Chunked binary packet format: [1B tag][4B uint32 LE len][payload]
+  'J' = JSON status / take_start / metrics  |  'P' = raw 44.1kHz mono PCM16 audio chunk
+  'D' = final summary + speaker_segments    |  'E' = error JSON</pre>
+  </div>
+
+  <div class="card">
+    <div class="ep-list">
+      <div class="ep"><span class="badge get">GET</span><code class="path">/v1/models</code><span class="muted" id="dModels"></span></div>
+      <div class="ep"><span class="badge get">GET</span><code class="path">/api/info</code><span class="muted" id="dInfo"></span></div>
+      <div class="ep"><span class="badge post">POST</span><code class="path">/api/model/switch</code><span class="muted" id="dModelSw"></span></div>
+      <div class="ep"><span class="badge post">POST</span><code class="path">/api/device/switch</code><span class="muted" id="dGpuSw"></span></div>
+      <div class="ep"><span class="badge post">POST</span><code class="path">/api/tunnel/start</code><span class="muted" id="dTunStart"></span></div>
+      <div class="ep"><span class="badge post">POST</span><code class="path">/api/tunnel/stop</code><span class="muted" id="dTunStop"></span></div>
+      <div class="ep"><span class="badge post">POST</span><code class="path">/api/cancel</code><span class="muted" id="dCancel"></span></div>
+      <div class="ep"><span class="badge get">GET</span><code class="path">/health</code><span class="muted" id="dHealth"></span></div>
+      <div class="ep"><span class="badge get">GET</span><code class="path">/openapi.json</code><span class="muted" id="dSpec"></span></div>
+    </div>
+    <pre id="pySnippet"></pre>
+  </div>
+
+  <footer class="footer">
+    <span id="footVer">Say-A v1.0.0</span>
+    <span>·</span>
+    <a href="https://github.com/applepines/say-a" target="_blank" rel="noopener">github.com/applepines/say-a</a>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const originUrl = window.location.origin;
+const I18N = {
+  ko: {
+    sub: "독립 C++/CUDA·ROCm 네이티브 TTS 서버 · Bearer / Basic 인증 지원 (--api-key)",
+    back: "← 서버 콘솔",
+    langBtn: "English",
+    tLight: "☀ 라이트",
+    tDark: "🌙 다크",
+    dTts: "동기 TTS 음성 생성 — 완성 WAV (audio/wav) 또는 원시 PCM16 (format: \"pcm\") 반환",
+    dOai: "OpenAI 호환 /v1/audio/speech 별칭 (input, voice, response_format)",
+    dBatch: "다중 대사 배치 생성 (최대 32건)",
+    dStream: "실시간 초저지연 PCM16 바이너리 청크 스트리밍 + 화자 타임라인",
+    dModels: "사용 가능한 FITQ 2.0 체크포인트 목록 (OpenAI 호환)",
+    dInfo: "GPU · 모델 · 상주/오프로드 플랜 · 실시간 VRAM & 시스템 RAM · 터널 상태",
+    dModelSw: "런타임 모델 핫스왑 ({\"model\": \"...\"})",
+    dGpuSw: "멀티 GPU 런타임 전환 ({\"device\": N})",
+    dTunStart: "Cloudflare Quick Tunnel 열기 (로컬 127.0.0.1 전용)",
+    dTunStop: "Cloudflare Quick Tunnel 닫기 (로컬 127.0.0.1 전용)",
+    dCancel: "진행 중인 특정 요청 중지 ({\"request_id\": N})",
+    dHealth: "헬스체크 ({\"status\":\"ok\"}, 인증 예외)",
+    dSpec: "OpenAPI 3.0.3 JSON 스키마",
+    tryBtn: "/v1/tts 바로 테스트",
+    running: "생성 중...",
+    done: (s, rtx, ms) => `완료! ${s}초 오디오 · ${rtx}× RTx · 프리필 ${ms}ms`
+  },
+  en: {
+    sub: "Standalone C++/CUDA·ROCm Native TTS Server · Optional Bearer / Basic auth (--api-key)",
+    back: "← Console",
+    langBtn: "한국어",
+    tLight: "☀ Light",
+    tDark: "🌙 Dark",
+    dTts: "Synchronous TTS synthesis — returns ready-to-play audio/wav (or raw PCM16 with format: \"pcm\")",
+    dOai: "OpenAI-compatible /v1/audio/speech alias (input, voice, response_format)",
+    dBatch: "Multi-item batch synthesis (up to 32 items)",
+    dStream: "Low-latency chunked binary PCM16 streaming + speaker timeline",
+    dModels: "List available FITQ 2.0 checkpoints (OpenAI-compatible)",
+    dInfo: "Inspect GPU, model, offload plan, live VRAM & system RAM, and tunnel state",
+    dModelSw: "Live runtime model hot-swap ({\"model\": \"...\"})",
+    dGpuSw: "Live multi-GPU device switch ({\"device\": N})",
+    dTunStart: "Start Cloudflare Quick Tunnel (localhost 127.0.0.1 only)",
+    dTunStop: "Stop Cloudflare Quick Tunnel (localhost 127.0.0.1 only)",
+    dCancel: "Cancel a specific in-flight synthesis request ({\"request_id\": N})",
+    dHealth: "Health probe ({\"status\":\"ok\"}, unauthenticated)",
+    dSpec: "OpenAPI 3.0.3 JSON specification",
+    tryBtn: "Try /v1/tts",
+    running: "Synthesizing...",
+    done: (s, rtx, ms) => `Done! ${s}s audio · ${rtx}× RTx · prefill ${ms}ms`
+  }
+};
+let lang = localStorage.getItem("say_a_lang") || ((navigator.language || "").toLowerCase().startsWith("ko") ? "ko" : "en");
+if (!I18N[lang]) lang = "ko";
+let theme = localStorage.getItem("say_a_theme") || "light";
+function render() {
+  const t = I18N[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+  $("subHdr").textContent = t.sub;
+  $("backConsole").textContent = t.back;
+  $("langBtn").textContent = t.langBtn;
+  $("themeBtn").textContent = theme === "dark" ? t.tLight : t.tDark;
+  $("dTts").textContent = t.dTts;
+  $("dOai").textContent = t.dOai;
+  $("dBatch").textContent = t.dBatch;
+  $("dStream").textContent = t.dStream;
+  $("dModels").textContent = t.dModels;
+  $("dInfo").textContent = t.dInfo;
+  $("dModelSw").textContent = t.dModelSw;
+  $("dGpuSw").textContent = t.dGpuSw;
+  $("dTunStart").textContent = t.dTunStart;
+  $("dTunStop").textContent = t.dTunStop;
+  $("dHealth").textContent = t.dHealth;
+  $("dCancel").textContent = t.dCancel;
+  $("dSpec").textContent = t.dSpec;
+  $("tryBtn").textContent = t.tryBtn;
+  $("curlTts").textContent = `curl -X POST ${originUrl}/v1/tts \\\n  -H "Content-Type: application/json" \\\n  -d '{"text":"안녕하세요! Say-A 네이티브 API입니다.","seed":42,"format":"wav"}' \\\n  --output out.wav`;
+  $("pySnippet").textContent = `# Python example (stdlib only)\nimport json, urllib.request\n\nreq = urllib.request.Request(\n    "${originUrl}/v1/tts",\n    data=json.dumps({"text": "Hello from Say-A native API!", "seed": 42, "format": "wav"}).encode(),\n    headers={"Content-Type": "application/json"},\n)\nwith urllib.request.urlopen(req) as r:\n    open("out.wav", "wb").write(r.read())\n    print("RTx:", r.headers.get("X-SayA-Decode-RTx"))`;
+}
+$("langBtn").addEventListener("click", () => { lang = lang === "ko" ? "en" : "ko"; localStorage.setItem("say_a_lang", lang); render(); });
+$("themeBtn").addEventListener("click", () => { theme = theme === "dark" ? "light" : "dark"; localStorage.setItem("say_a_theme", theme); render(); });
+$("tryBtn").addEventListener("click", async () => {
+  const text = $("tryText").value.trim();
+  if (!text) return;
+  $("tryBtn").disabled = true;
+  $("tryStatus").textContent = I18N[lang].running;
+  try {
+    const r = await fetch("/v1/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, seed: 42, format: "wav" })
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status + ": " + await r.text());
+    const blob = await r.blob();
+    const prevUrl = $("tryAudio").dataset.blobUrl;
+    if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch {} }
+    const url = URL.createObjectURL(blob);
+    $("tryAudio").dataset.blobUrl = url;
+    $("tryAudio").src = url;
+    $("tryAudio").style.display = "block";
+    $("tryAudio").play().catch(() => {});
+    $("tryStatus").textContent = I18N[lang].done(
+      r.headers.get("X-SayA-Audio-Sec") || "?",
+      r.headers.get("X-SayA-Decode-RTx") || "?",
+      r.headers.get("X-SayA-Prefill-Ms") || "?"
+    );
+  } catch (e) {
+    $("tryStatus").textContent = "Error: " + e.message;
+  } finally {
+    $("tryBtn").disabled = false;
+  }
+});
+render();
+</script>
+</body>
+</html>

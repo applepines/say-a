@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: CC-BY-NC-SA-4.0
+name: Verify Python Architecture, Contracts & Benchmark SSOT
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ssot-and-python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lightweight test dependencies (CPU-only)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install triton pytest numpy fastapi httpx pydantic starlette python-multipart uvicorn websockets "matplotlib>=3.11,<3.12" "gradio>=4.40,<6"
+
+      - name: Verify Contract SSOT (contracts/*.json -> config.py / server_limits.h / openapi.json)
+        run: python tools/generate_contracts.py --check
+
+      - name: Verify Benchmark Report & Pareto SVG SSOT (benchmarks/results/*.json -> BENCHMARKS.md + SVG)
+        run: python benchmarks/scripts/render_report.py --check
+
+      - name: Verify Architecture Vault, Import DAG & Unit Suites
+        run: |
+          PYTHONPATH=. pytest -q \
+            tests/test_architecture.py \
+            tests/test_lifecycle.py \
+            tests/test_pipeline.py \
+            tests/test_resources.py \
+            tests/test_script.py \
+            tests/test_tail.py
+
+      - name: Verify Server, API Contracts & Full Python Suite
+        run: |
+          PYTHONPATH=. python tests/test_server_contracts.py
+          PYTHONPATH=. python tests/test_say_a.py
+
+      - name: Setup Node.js & Build Embedded Web Console
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: native/fitq2/web/studio/package-lock.json
+
+      - name: Build Built-in Web Console (Vite singlefile)
+        working-directory: native/fitq2/web/studio
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Verify Built-in Web Console Real-Chrome CDP E2E Suite
+        run: |
+          PYTHONPATH=. python tests/test_studio_chrome.py

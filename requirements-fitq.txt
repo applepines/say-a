@@ -1,0 +1,10 @@
+# Optional dependencies for Python backends (`fitq_drama3` / `irodori_native` / HF downloads).
+# Not required for the standalone C++20 engine (`native/fitq2`, zero Python) or lightweight GGUF mode.
+# Install PyTorch for your GPU first, then:
+#   pip install -r requirements.txt -r requirements-fitq.txt
+safetensors>=0.4
+tokenizers>=0.20
+scipy>=1.11
+soundfile>=0.12
+msgpack>=1.0
+huggingface_hub>=0.25

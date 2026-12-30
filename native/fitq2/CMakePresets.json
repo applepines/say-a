@@ -1,0 +1,67 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 27,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "native",
+      "displayName": "Windows/Linux Native GPU Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-native",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
+        "BUILD_TESTING": "OFF"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Universal CUDA Fatbin Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "OFF"
+      }
+    },
+    {
+      "name": "verify",
+      "displayName": "Native GPU Build + CTest Verification",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-verify",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CUDA_ARCHITECTURES": "native",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "hip-release",
+      "displayName": "AMD ROCm/HIP Release (RDNA2/3/4 & CDNA2/3)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-hip",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SAY_A_BACKEND": "HIP",
+        "CMAKE_HIP_ARCHITECTURES": "gfx1030;gfx1100;gfx1101;gfx1102;gfx1200;gfx1201;gfx90a;gfx942",
+        "BUILD_TESTING": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "native",      "configurePreset": "native" },
+    { "name": "release",     "configurePreset": "release" },
+    { "name": "verify",      "configurePreset": "verify" },
+    { "name": "hip-release", "configurePreset": "hip-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "verify",
+      "configurePreset": "verify",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

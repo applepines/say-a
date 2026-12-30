@@ -1,0 +1,193 @@
+{
+  "schema_version": "1.0",
+  "suffix_strip_order": [
+    "-a2-slim",
+    "-dp-slim",
+    "-slim"
+  ],
+  "generic_model_aliases": [
+    "",
+    "default",
+    "drama-3",
+    "drama3",
+    "s3-pro",
+    "s3-pro-free",
+    "s2.1-pro",
+    "s2.1-pro-free",
+    "s2-pro",
+    "s1",
+    "speech-1.5",
+    "speech-1.6",
+    "tts-1",
+    "tts-1-hd",
+    "gpt-4o-mini-tts"
+  ],
+  "approved_irodori_hf_repos": [
+    "Aratako/Irodori-TTS-v5-Small-MF",
+    "Aratako/Irodori-TTS-v5-Small"
+  ],
+  "irodori_model_aliases": {
+    "irodori": "Aratako/Irodori-TTS-v5-Small-MF",
+    "irodori-v5": "Aratako/Irodori-TTS-v5-Small-MF",
+    "irodori-v5-mf": "Aratako/Irodori-TTS-v5-Small-MF",
+    "irodori-v5-small-mf": "Aratako/Irodori-TTS-v5-Small-MF",
+    "irodori-v5-rf": "Aratako/Irodori-TTS-v5-Small",
+    "irodori-v5-small": "Aratako/Irodori-TTS-v5-Small"
+  },
+  "format_specs": {
+    "fitq2_4p00bpw": {
+      "total_gib": 17.55,
+      "experts_gib": 14.52,
+      "fixed_gib": 2.78,
+      "kv_ws_gib": 0.25
+    },
+    "fitq2_2p73bpw": {
+      "total_gib": 12.68,
+      "experts_gib": 9.64,
+      "fixed_gib": 2.78,
+      "kv_ws_gib": 0.26
+    },
+    "fitq_3p63bpw": {
+      "total_gib": 18.07,
+      "experts_gib": 13.13,
+      "fixed_gib": 2.86,
+      "kv_ws_gib": 1.15
+    },
+    "fitq_3p7bpw": {
+      "total_gib": 18.28,
+      "experts_gib": 13.13,
+      "fixed_gib": 3.01,
+      "kv_ws_gib": 1.15
+    },
+    "fitq_3p5bpw": {
+      "total_gib": 17.54,
+      "experts_gib": 13.13,
+      "fixed_gib": 2.35,
+      "kv_ws_gib": 1.15
+    },
+    "gguf_q2k_mix": {
+      "total_gib": 13.36,
+      "experts_gib": 8.97,
+      "fixed_gib": 4.39,
+      "kv_ws_gib": 1.05
+    },
+    "gguf_q2_k": {
+      "total_gib": 15.88,
+      "experts_gib": 8.97,
+      "fixed_gib": 6.91,
+      "kv_ws_gib": 1.15
+    },
+    "gguf_q3_k": {
+      "total_gib": 18.93,
+      "experts_gib": 12.10,
+      "fixed_gib": 6.83,
+      "kv_ws_gib": 1.35
+    },
+    "gguf_q4_k": {
+      "total_gib": 22.91,
+      "experts_gib": 16.08,
+      "fixed_gib": 6.83,
+      "kv_ws_gib": 1.35
+    },
+    "gguf_q8_0": {
+      "total_gib": 37.91,
+      "experts_gib": 29.27,
+      "fixed_gib": 8.64,
+      "kv_ws_gib": 1.35
+    },
+    "gguf_compact": {
+      "total_gib": 2.50,
+      "experts_gib": 0.0,
+      "fixed_gib": 2.50,
+      "kv_ws_gib": 0.60
+    }
+  },
+  "models": [
+    {
+      "id": "drama3-fitq2-4.00bpw",
+      "family": "fish_drama3",
+      "format": "fitq2_4p00bpw",
+      "backend": "say_a_native",
+      "kind": "checkpoint_directory",
+      "hf_repo": "applepines/drama3-fitq2-4.00bpw",
+      "required_files": [
+        "fitq_manifest.json",
+        "config.json",
+        "tokenizer.json"
+      ],
+      "aliases": [
+        "4.00bpw",
+        "4.0bpw",
+        "4bpw"
+      ],
+      "devices": [
+        "cuda",
+        "rocm"
+      ],
+      "planner": "native_manifest"
+    },
+    {
+      "id": "drama3-fitq2-2.73bpw",
+      "family": "fish_drama3",
+      "format": "fitq2_2p73bpw",
+      "backend": "say_a_native",
+      "kind": "checkpoint_directory",
+      "hf_repo": "applepines/drama3-fitq2-2.73bpw",
+      "required_files": [
+        "fitq_manifest.json",
+        "config.json",
+        "tokenizer.json"
+      ],
+      "aliases": [
+        "2.73bpw"
+      ],
+      "devices": [
+        "cuda",
+        "rocm"
+      ],
+      "planner": "native_manifest"
+    },
+    {
+      "id": "Aratako/Irodori-TTS-v5-Small-MF",
+      "family": "irodori",
+      "format": "gguf_compact",
+      "backend": "irodori_native",
+      "kind": "hf_repo",
+      "hf_repo": "Aratako/Irodori-TTS-v5-Small-MF",
+      "required_files": [],
+      "aliases": [
+        "irodori",
+        "irodori-v5",
+        "irodori-v5-mf",
+        "irodori-v5-small-mf"
+      ],
+      "devices": [
+        "cuda",
+        "rocm",
+        "mps",
+        "cpu"
+      ],
+      "planner": "compact"
+    },
+    {
+      "id": "Aratako/Irodori-TTS-v5-Small",
+      "family": "irodori",
+      "format": "gguf_compact",
+      "backend": "irodori_native",
+      "kind": "hf_repo",
+      "hf_repo": "Aratako/Irodori-TTS-v5-Small",
+      "required_files": [],
+      "aliases": [
+        "irodori-v5-rf",
+        "irodori-v5-small"
+      ],
+      "devices": [
+        "cuda",
+        "rocm",
+        "mps",
+        "cpu"
+      ],
+      "planner": "compact"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "suite_id": "public_v1",
+  "license": "CC-BY-4.0",
+  "source_dataset": "google/fleurs (Conneau et al., 2022)",
+  "speakers": {
+    "ko": {
+      "file": "ref_fleurs_ko.wav",
+      "fleurs_config": "ko_kr",
+      "fleurs_split": "dev",
+      "fleurs_id": "1530",
+      "fleurs_filename": "11667888958665146980.wav",
+      "gender": "FEMALE",
+      "dur_s": 7.8,
+      "text": "화요일에 베어 쓰러뜨릴 예정이었으나 긴급 법원의 판결로 구조되었다.",
+      "sha256": "f51875ea16e676fd7d547c16d1b62529072a42c5f13891568f14c9b84b25e304"
+    },
+    "ja": {
+      "file": "ref_fleurs_ja.wav",
+      "fleurs_config": "ja_jp",
+      "fleurs_split": "dev",
+      "fleurs_id": "1607",
+      "fleurs_filename": "10339149383603832153.wav",
+      "gender": "MALE",
+      "dur_s": 7.98,
+      "text": "興味をそそられる村を30分ほど散策するのは価値があります。",
+      "sha256": "07fbfd2b2da9a159fef0276d8b93ba7f833d3e3bb7dd29ddb9774ddace5cba0a"
+    },
+    "en": {
+      "file": "ref_fleurs_en.wav",
+      "fleurs_config": "en_us",
+      "fleurs_split": "dev",
+      "fleurs_id": "1510",
+      "fleurs_filename": "1009709090964908274.wav",
+      "gender": "MALE",
+      "dur_s": 7.92,
+      "text": "The U.N. also hopes to finalize a fund to help countries affected by global warming to cope with the impacts.",
+      "sha256": "dd8ac4bef046b20c017246bfcb2d064924dcb6648ad882af18ae77c43e6135f4"
+    }
+  }
+}

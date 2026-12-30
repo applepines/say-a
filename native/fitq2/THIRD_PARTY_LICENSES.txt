@@ -1,0 +1,29 @@
+Say-A FITQ 2.0 Native Engine — Third-Party Licenses & Notices
+==============================================================
+
+1. Say-A FITQ 2.0 Native Engine (`native/fitq2/`)
+   License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+            (CC BY-NC-SA 4.0 — see repository root `LICENSE` and `NOTICE`)
+   Copyright 2026 Say-A Contributors
+
+2. yyjson 0.10.0 (`third_party/yyjson/`)
+   License: MIT License (see `third_party/yyjson/LICENSE`)
+   Copyright (c) 2020 YaoYuan
+
+3. utf8proc 2.9.0 (`third_party/utf8proc/`)
+   License: MIT License (see `third_party/utf8proc/LICENSE.md`)
+   Copyright (c) 2014-2024 by Steven G. Johnson, Jiahao Chen, Tony Kelman, Jonas Fonseca, and other contributors
+
+4. llama.cpp Unicode & BPE Tokenizer Core (`third_party/llama_tokenizer/`)
+   License: MIT License (see `third_party/llama_tokenizer/LICENSE`)
+   Copyright (c) 2023-2026 The ggml authors (adapted via Apache-2.0 audio.cpp)
+
+5. NVIDIA CUDA Runtime Static Library (`cudart_static`)
+   Official prebuilt binaries link NVIDIA CUDA Toolkit runtime components
+   redistributed under the NVIDIA CUDA Toolkit End User License Agreement (EULA).
+   Users building from source link their locally installed CUDA Toolkit.
+
+6. Model Weights (Distributed Separately)
+   Model weights (e.g. Fish Audio Drama 3 FITQ 2.0 checkpoints) are NOT bundled
+   with this engine and remain governed by their respective upstream model licenses
+   (see repository root `NOTICE`).

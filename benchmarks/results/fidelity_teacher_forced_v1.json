@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "benchmark": "drama3_teacher_forced_1024_frames",
+  "baseline": "official_fp8",
+  "frames_evaluated": 1024,
+  "notes": "Deterministic teacher-forced forward pass against Official FP8 reference logits (0 sampling variance). Say-A checkpoints use pure FITQ 2.0 weights with exact BF16 Audio Tower (matching Official FP8 upstream, zero custom int8row_sym). GGUF Q4_K evaluated via exact libggml-base.so dequantization (MSE parity 0.9956x).",
+  "models": [
+    {
+      "id": "official_fp8",
+      "label": "Official FP8",
+      "source_url": "https://huggingface.co/fishaudio/drama-3",
+      "model_size_gib": 36.88,
+      "c0_kl": 0.0,
+      "tw_kl": 0.0,
+      "top1_match_pct": 100.0,
+      "top5_match_pct": 100.0,
+      "h_gen_cos": 1.0
+    },
+    {
+      "id": "int8_comfyui",
+      "label": "INT8 (ComfyUI-Drama3)",
+      "source_url": "https://github.com/PedroMarinhoDev/ComfyUI-Drama3",
+      "model_size_gib": 36.04,
+      "c0_kl": 0.00432,
+      "tw_kl": 0.00169,
+      "top1_match_pct": 95.12,
+      "top5_match_pct": 100.0,
+      "h_gen_cos": 0.99956
+    },
+    {
+      "id": "drama3-fitq2-4.00bpw",
+      "label": "Say-A 4.00bpw",
+      "source_url": "https://huggingface.co/applepines/drama3-fitq2-4.00bpw",
+      "model_size_gib": 18.55,
+      "c0_kl": 0.00609,
+      "tw_kl": 0.00262,
+      "top1_match_pct": 93.75,
+      "top5_match_pct": 100.0,
+      "h_gen_cos": 0.99916
+    },
+    {
+      "id": "drama3-fitq2-2.73bpw",
+      "label": "Say-A 2.73bpw",
+      "source_url": "https://huggingface.co/applepines/drama3-fitq2-2.73bpw",
+      "model_size_gib": 13.68,
+      "c0_kl": 0.01456,
+      "tw_kl": 0.00611,
+      "top1_match_pct": 91.7,
+      "top5_match_pct": 100.0,
+      "h_gen_cos": 0.99693
+    },
+    {
+      "id": "gguf_q4_k",
+      "label": "GGUF Q4_K (audio.cpp)",
+      "model_size_gib": 22.91,
+      "c0_kl": 0.01722,
+      "tw_kl": 0.00696,
+      "top1_match_pct": 90.33,
+      "top5_match_pct": 100.0,
+      "h_gen_cos": 0.99603
+    }
+  ]
+}

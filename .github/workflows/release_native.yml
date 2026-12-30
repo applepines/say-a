@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: CC-BY-NC-SA-4.0
+name: Release Native Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  verify-python:
+    uses: ./.github/workflows/test_python.yml
+    permissions:
+      contents: read
+
+  build-and-release:
+    needs: [verify-python]
+    uses: ./.github/workflows/build_native.yml
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write

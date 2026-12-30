@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: CC-BY-NC-SA-4.0
+name: Build Native Engine (Windows & Linux)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'native/fitq2/**'
+      - 'contracts/**'
+      - 'scripts/run_native_linux.sh'
+      - 'scripts/run_native_windows.bat'
+      - '.github/workflows/build_native.yml'
+  pull_request:
+    paths:
+      - 'native/fitq2/**'
+      - 'contracts/**'
+      - 'scripts/run_native_linux.sh'
+      - 'scripts/run_native_windows.bat'
+      - '.github/workflows/build_native.yml'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CUDA_VERSION: '12.8.2'
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA Toolkit (NVCC + cudart_static only)
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: 'network'
+          sub-packages: '["nvcc","cudart","thrust"]'
+
+      - name: Setup MSVC & Ninja
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Setup Node.js for Embedded Web Console
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: native/fitq2/web/studio/package-lock.json
+
+      - name: Build Embedded Web Console (Vite singlefile)
+        working-directory: native/fitq2/web/studio
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure & Build Universal CUDA Windows Release Binary
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S native/fitq2 -B build-win -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_TESTING=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-win --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Zero External Runtime DLLs (dumpbin /dependents)
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $deps = dumpbin /dependents build-win/say-a.exe | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host $deps
+          $forbidden = @("cudart", "cublas", "cudnn", "VCOMP", "VCRUNTIME", "MSVCP", "python", "torch", "c10")
+          foreach ($bad in $forbidden) {
+            if ($deps -match $bad) {
+              throw "Forbidden runtime DLL dependency detected: $bad"
+            }
+          }
+
+      - name: Run Non-GPU Host Safety & WAV Unit Tests & Emit SHA256
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\build-win\fitq2_m0_tests.exe --host-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build-win\say_a_server_tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build-win --output-on-failure -R "^fitq2_m3_codec_tests$" --no-tests=error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash build-win/say-a.exe -Algorithm SHA256 | Format-List
+
+      - name: Stage Flat Windows Release Package (CMake Install SSOT)
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --install build-win --prefix dist-win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows Release Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: say-a-windows-x64
+          path: dist-win/
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA Toolkit (network sub-packages)
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: 'network'
+          sub-packages: '["nvcc","cudart-dev","cccl"]'
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Setup Node.js for Embedded Web Console
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: native/fitq2/web/studio/package-lock.json
+
+      - name: Build Embedded Web Console (Vite singlefile)
+        working-directory: native/fitq2/web/studio
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Configure & Build Universal CUDA Linux Release Binary
+        run: |
+          cmake -S native/fitq2 -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON
+          cmake --build build-linux --parallel
+
+      - name: Verify Zero External CUDA/ML Shared Libraries & Run Host Tests
+        run: |
+          ldd build-linux/say-a
+          if ldd build-linux/say-a | grep -E "libcudart|libcublas|libcudnn|libtorch|libpython|libgomp"; then
+            echo "Forbidden shared library dependency detected!" >&2
+            exit 1
+          fi
+          ./build-linux/fitq2_m0_tests --host-only
+          ./build-linux/say_a_server_tests
+          ctest --test-dir build-linux --output-on-failure -R '^fitq2_m3_codec_tests$' --no-tests=error
+          sha256sum build-linux/say-a
+
+      - name: Stage Flat Linux Release Package (CMake Install SSOT)
+        run: cmake --install build-linux --prefix dist-linux
+
+      - name: Upload Linux Release Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: say-a-linux-x64
+          path: dist-linux/
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download Built Packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Create Release Archives & SHA256SUMS
+        run: |
+          mkdir -p release-out
+          chmod +x release-artifacts/say-a-linux-x64/say-a release-artifacts/say-a-linux-x64/run_linux.sh
+          (cd release-artifacts && zip -r ../release-out/say-a-windows-x64.zip say-a-windows-x64)
+          tar -C release-artifacts -czf release-out/say-a-linux-x64.tar.gz say-a-linux-x64
+          (cd release-out && sha256sum say-a-windows-x64.zip say-a-linux-x64.tar.gz > SHA256SUMS.txt)
+          cat release-out/SHA256SUMS.txt
+
+      - name: Generate SLSA Build Provenance Attestations (Public Repo)
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-out/say-a-windows-x64.zip
+            release-out/say-a-linux-x64.tar.gz
+            release-artifacts/say-a-windows-x64/say-a.exe
+            release-artifacts/say-a-linux-x64/say-a
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" \
+              release-out/say-a-windows-x64.zip \
+              release-out/say-a-linux-x64.tar.gz \
+              release-out/SHA256SUMS.txt \
+              --repo "${GITHUB_REPOSITORY}" \
+              --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              release-out/say-a-windows-x64.zip \
+              release-out/say-a-linux-x64.tar.gz \
+              release-out/SHA256SUMS.txt \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Say-A ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
