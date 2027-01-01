@@ -185,7 +185,7 @@ python -m say_a --model-dir ./models --cloudflare-tunnel --autoload
 | `POST /v1/tts/batch` | ✓ (1–32문장, WAV/PCM) | ✓ (1–32문장, WAV/PCM/MP3/Opus) | 순차 GPU 배치 합성 (모델 자동 전환 및 공용 참조 음성 1회 처리) |
 | `POST /v1/audio/speech` | ✓ | ✓ | OpenAI TTS 호환 별칭 (`model` 자동 전환 지원) |
 | `POST /api/model/switch` | ✓ | — | 활성 GPU 체크포인트 즉시 전환 |
-| `POST /api/stream` | ✓ | — | 네이티브 웹 스튜디오 실시간 PCM16 스트리밍 |
+| `POST /api/stream` | ✓ | — | 네이티브 서버 콘솔 실시간 PCM16 스트리밍 |
 | `WS /v1/tts/live` | — | ✓ | 양방향 실시간 스트리밍 (`start` → `text` → `flush` → `stop`) |
 | `GET / POST / PATCH / DELETE /model` | — | ✓ | 로컬 보이스 모델 등록·관리 (`reference_id` 재사용) |
 | `GET / POST /v1/memory*` | — | ✓ | 실시간 VRAM·RAM 조회, 캐시 정리, VRAM 0 B 언로드, 재로드 |

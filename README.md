@@ -185,7 +185,7 @@ REST and OpenAI-compatible TTS endpoints served at `http://127.0.0.1:8877` (inte
 | `POST /v1/tts/batch` | ✓ (1–32 items, WAV/PCM) | ✓ (1–32 items, WAV/PCM/MP3/Opus) | Sequential GPU batch synthesis (auto-switches model & stages shared references once) |
 | `POST /v1/audio/speech` | ✓ | ✓ | OpenAI TTS compatibility alias with `model` auto-switching |
 | `POST /api/model/switch` | ✓ | — | Explicitly switch active GPU checkpoint live |
-| `POST /api/stream` | ✓ | — | Native Web Studio real-time PCM16 chunked stream |
+| `POST /api/stream` | ✓ | — | Native Server Console real-time PCM16 chunked stream |
 | `WS /v1/tts/live` | — | ✓ | Bidirectional live streaming (`start` → `text` → `flush` → `stop`) |
 | `GET / POST / PATCH / DELETE /model` | — | ✓ | Local voice model registry (`reference_id` reuse) |
 | `GET / POST /v1/memory*` | — | ✓ | Live VRAM/RAM telemetry, cache purge, VRAM unload (`0 B`), and live reload |
