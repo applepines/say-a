@@ -62,6 +62,15 @@ export interface ServerInfo {
   vram_used_gib: number;
   vram_total_gib: number;
   process_vram_gib?: number;
+  vram_cap_mib?: number;
+  vram_min_mib?: number;
+  vram_full_mib?: number;
+  vram_est_mib?: number;
+  resident_moe_layers?: number;
+  total_moe_layers?: number;
+  offloaded_tower_layers?: number;
+  total_tower_layers?: number;
+  offloaded_core_layers?: number;
   ram_used_gib?: number;
   ram_total_gib?: number;
   process_ram_gib?: number;

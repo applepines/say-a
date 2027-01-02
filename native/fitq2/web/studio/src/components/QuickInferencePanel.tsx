@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC-BY-NC-SA-4.0
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CODEC_FPS,
   CODEC_SR,
@@ -44,6 +44,13 @@ interface QuickInferencePanelProps {
 let nextClipId = 1;
 
 const EMPTY_METRICS: Metrics = { ttfa: "-", rtx: "-", dur: "-", pre: "-", lru: "-", seed: "-" };
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r < 10 ? "0" : ""}${r}`;
+}
 
 function estimateDialogueTakeCount(text: string): number {
   if (!SPEAKER_TAG_RE.test(text) && !text.includes("<|audio_separator|>")) return 1;
@@ -97,6 +104,8 @@ export const QuickInferencePanel: React.FC<QuickInferencePanelProps> = ({
   const [audioUrl, setAudioUrl] = useState("");
   const [audioPartial, setAudioPartial] = useState(false);
   const [isStreamPlaying, setIsStreamPlaying] = useState(false);
+  const [livePlayedSec, setLivePlayedSec] = useState(0);
+  const [liveReceivedSec, setLiveReceivedSec] = useState(0);
 
   const fileInpRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetSpkRef = useRef<number>(-1);
@@ -108,10 +117,52 @@ export const QuickInferencePanel: React.FC<QuickInferencePanelProps> = ({
   const stopReqRef = useRef(false);
   const handoffPendingRef = useRef(false);
   const prevLangRef = useRef<Lang>(lang);
+  const prevBusyExtRef = useRef<boolean>(busyExternal);
   const clipsRef = useRef<RefClip[]>(clips);
   const audioUrlRef = useRef<string>(audioUrl);
   clipsRef.current = clips;
   audioUrlRef.current = audioUrl;
+
+  const clearOutputAudio = useCallback(() => {
+    handoffPendingRef.current = false;
+    if (audioUrlRef.current && audioUrlRef.current.startsWith("blob:")) {
+      try { URL.revokeObjectURL(audioUrlRef.current); } catch {}
+    }
+    setAudioUrl("");
+    setAudioPartial(false);
+    setLivePlayedSec(0);
+    setLiveReceivedSec(0);
+    const aud = outAudRef.current;
+    if (aud) {
+      try {
+        aud.pause();
+        aud.removeAttribute("src");
+        aud.load();
+      } catch {}
+    }
+  }, []);
+
+  // Reset stale audio/metrics when switching model, GPU, or reloading VRAM limit
+  useEffect(() => {
+    if (busyExternal && !prevBusyExtRef.current) {
+      streamPlayer.stop();
+      clearOutputAudio();
+      setProgPct(0);
+      setMetrics({ ...EMPTY_METRICS });
+    }
+    prevBusyExtRef.current = busyExternal;
+  }, [busyExternal, clearOutputAudio]);
+
+  // Smoothly update live streaming playback position while WebAudio is streaming
+  useEffect(() => {
+    if (!isGenerating && !isStreamPlaying) return;
+    const tick = () => {
+      setLivePlayedSec(streamPlayer.getPlayedSec());
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [isGenerating, isStreamPlaying]);
 
   // Sync untouched default scripts on language toggle
   useEffect(() => {
@@ -426,15 +477,9 @@ export const QuickInferencePanel: React.FC<QuickInferencePanelProps> = ({
       return;
     }
 
-    // Begin streaming synthesis
-    handoffPendingRef.current = false;
-    if (audioUrl && audioUrl.startsWith("blob:")) {
-      try { URL.revokeObjectURL(audioUrl); } catch {}
-    }
-    setAudioUrl("");
-    setAudioPartial(false);
+    // Begin streaming synthesis — unload previous <audio> resource immediately so stale duration never lingers
+    clearOutputAudio();
     previewAudRef.current?.pause();
-    outAudRef.current?.pause();
     streamPlayer.reset(estimateScriptAudioSec(text));
     if (streamAutoplay) {
       try { streamPlayer.ensureCtx(); } catch {}
@@ -547,6 +592,7 @@ export const QuickInferencePanel: React.FC<QuickInferencePanelProps> = ({
             for (let i = 0; i < copy.length; i++) copy[i] = pdv.getInt16(i * 2, true);
             pcmChunks.push(copy);
             totalSamples += copy.length;
+            setLiveReceivedSec(totalSamples / CODEC_SR);
             if (!streamAutoplay && ttfaMs === null && totalSamples > 0) {
               ttfaMs = performance.now() - tStart;
               setMetrics((m) => ({ ...m, ttfa: `${(ttfaMs! / 1000).toFixed(2)}s` }));
@@ -1033,12 +1079,43 @@ export const QuickInferencePanel: React.FC<QuickInferencePanelProps> = ({
         </div>
 
         <div className="player-row">
+          {isGenerating && !audioUrl && (
+            <div className="live-audio-bar" id="liveStreamBar" role="status" aria-live="off">
+              <span className={`live-pill${isStreamPlaying ? " playing" : ""}`}>
+                <span className="live-dot" />
+                {isStreamPlaying
+                  ? t.livePlayingTag
+                  : streamAutoplay && liveReceivedSec > 0
+                    ? t.liveBufferingTag
+                    : t.liveGeneratingTag}
+              </span>
+              <div className="live-track">
+                <div
+                  className="live-track-buf"
+                  style={{ width: `${liveReceivedSec > 0 ? 100 : Math.min(100, progPct)}%` }}
+                />
+                <div
+                  className="live-track-play"
+                  style={{
+                    width: `${
+                      liveReceivedSec > 0
+                        ? Math.max(0, Math.min(100, (livePlayedSec / liveReceivedSec) * 100)).toFixed(1)
+                        : "0"
+                    }%`,
+                  }}
+                />
+              </div>
+              <span className="mono-pill" id="liveTimeReadout">
+                {`${formatClock(livePlayedSec)} / ${formatClock(liveReceivedSec)}`}
+              </span>
+            </div>
+          )}
           <audio
             ref={outAudRef}
             id="outAudio"
             controls
             src={audioUrl || undefined}
-            className="native-audio"
+            className={`native-audio${isGenerating && !audioUrl ? " hidden" : ""}`}
             onPlay={() => {
               handoffPendingRef.current = false;
               streamPlayer.stop();

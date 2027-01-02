@@ -157,11 +157,20 @@ export function estimateScriptAudioSec(txt: string): number {
   return Math.max(3.0, Math.min(45.0, cjk * 0.165 + latin * 0.42 + 0.8));
 }
 
+interface ScheduledSource {
+  node: AudioBufferSourceNode;
+  ctxStart: number;
+  ctxEnd: number;
+  audioStart: number;
+  audioEnd: number;
+}
+
 class RealtimeStreamPlayer {
   private ctx: AudioContext | null = null;
-  private sources: AudioBufferSourceNode[] = [];
+  private sources: ScheduledSource[] = [];
   private nextTime = 0;
-  private playStartCtxTime: number | null = null;
+  private totalQueuedSec = 0;
+  private completedAudioSec = 0;
   private queue: Int16Array[] = [];
   private prebufSec = 0;
   private started = false;
@@ -196,8 +205,22 @@ class RealtimeStreamPlayer {
   }
 
   getPlayedSec(): number {
-    if (!this.ctx || this.playStartCtxTime === null || this.sources.length === 0) return 0;
-    return Math.max(0, this.ctx.currentTime - this.playStartCtxTime);
+    if (!this.ctx || this.sources.length === 0) return this.completedAudioSec;
+    const now = this.ctx.currentTime;
+    for (const s of this.sources) {
+      if (now < s.ctxStart) {
+        return Math.max(this.completedAudioSec, s.audioStart);
+      }
+      if (now <= s.ctxEnd) {
+        return Math.min(s.audioEnd, s.audioStart + Math.max(0, now - s.ctxStart));
+      }
+    }
+    const last = this.sources[this.sources.length - 1];
+    return Math.max(this.completedAudioSec, last.audioEnd);
+  }
+
+  getBufferedSec(): number {
+    return this.totalQueuedSec + this.prebufSec;
   }
 
   getPrebufSec(): number {
@@ -239,16 +262,21 @@ class RealtimeStreamPlayer {
     src.connect(ctx.destination);
     const now = ctx.currentTime;
     if (this.nextTime < now + 0.015) this.nextTime = now + 0.04;
-    if (this.playStartCtxTime === null) this.playStartCtxTime = this.nextTime;
+    const ctxStart = this.nextTime;
+    const ctxEnd = ctxStart + buf.duration;
+    const audioStart = this.totalQueuedSec;
+    const audioEnd = audioStart + buf.duration;
+    const entry: ScheduledSource = { node: src, ctxStart, ctxEnd, audioStart, audioEnd };
     const wasEmpty = this.sources.length === 0;
-    src.start(this.nextTime);
-    this.nextTime += buf.duration;
-    this.sources.push(src);
+    src.start(ctxStart);
+    this.nextTime = ctxEnd;
+    this.totalQueuedSec = audioEnd;
+    this.sources.push(entry);
     if (wasEmpty) this.notifyState();
     src.onended = () => {
-      this.sources = this.sources.filter((x) => x !== src);
+      this.completedAudioSec = Math.max(this.completedAudioSec, entry.audioEnd);
+      this.sources = this.sources.filter((x) => x !== entry);
       if (this.sources.length === 0) {
-        this.playStartCtxTime = null;
         this.notifyState();
       }
     };
@@ -279,11 +307,12 @@ class RealtimeStreamPlayer {
   stop(): void {
     const hadSources = this.sources.length > 0;
     for (const s of this.sources) {
-      try { s.onended = null; s.stop(); } catch {}
+      try { s.node.onended = null; s.node.stop(); } catch {}
     }
     this.sources = [];
     this.nextTime = 0;
-    this.playStartCtxTime = null;
+    this.totalQueuedSec = 0;
+    this.completedAudioSec = 0;
     this.queue = [];
     this.prebufSec = 0;
     this.started = false;

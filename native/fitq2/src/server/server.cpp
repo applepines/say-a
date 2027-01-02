@@ -301,13 +301,7 @@ int run_http_server(const ServeOptions& opts) {
     rt.model = load_drama3_model(opts.ckpt_dir, preq);
     rt.engine = std::make_unique<Drama3Engine>(rt.model);
     reload_ref_encoder_for_current_vram(&rt);
-    {
-        std::lock_guard<std::mutex> ilk(rt.info_mutex);
-        rt.info.dtype = (rt.model->plan.compute_dtype == DTYPE_BF16 ? "BF16" : "FP16");
-        rt.info.plan = rt.model->plan.summary();
-        rt.info.max_seq_len = rt.model->plan.max_seq_len;
-        rt.info.loaded = true;
-    }
+    publish_plan_info_locked(&rt);
     const double load_s = std::chrono::duration<double>(Clock::now() - t_load0).count();
     std::cout << "  loaded in " << std::fixed << std::setprecision(2) << load_s << " s | "
               << (rt.model->plan.compute_dtype == DTYPE_BF16 ? "BF16" : "FP16")

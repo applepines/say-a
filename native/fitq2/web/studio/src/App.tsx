@@ -4,6 +4,7 @@ import { getT, safeStorageGet, safeStorageSet } from "./lib/i18n";
 import {
   apiClearCache,
   apiGetInfo,
+  apiReloadVramCap,
   apiStartTunnel,
   apiStopTunnel,
   apiSwitchDevice,
@@ -37,6 +38,7 @@ export const App: React.FC = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSwitchingModel, setIsSwitchingModel] = useState(false);
   const [isSwitchingGpu, setIsSwitchingGpu] = useState(false);
+  const [isReloadingVram, setIsReloadingVram] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isSavingWhitelist, setIsSavingWhitelist] = useState(false);
   const [isTogglingTunnel, setIsTogglingTunnel] = useState(false);
@@ -87,7 +89,7 @@ export const App: React.FC = () => {
           setTunnelPassword("");
           setTunnelAuthAuto(false);
         }
-        if (!d.loaded && !isSwitchingModel && !isSwitchingGpu) {
+        if (!d.loaded && !isSwitchingModel && !isSwitchingGpu && !isReloadingVram) {
           setStatus(getT(lang).serverUnloaded, "err");
         }
       } catch (e) {
@@ -98,7 +100,7 @@ export const App: React.FC = () => {
         throw e;
       }
     },
-    [isSwitchingGpu, isSwitchingModel, isTogglingTunnel, lang, setStatus]
+    [isReloadingVram, isSwitchingGpu, isSwitchingModel, isTogglingTunnel, lang, setStatus]
   );
 
   // Initial load + 5s telemetry refresh while idle
@@ -108,14 +110,14 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const id = setInterval(() => {
-      if (document.hidden || isGenerating || isSwitchingModel || isSwitchingGpu || isTogglingTunnel) return;
+      if (document.hidden || isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram || isTogglingTunnel) return;
       loadInfo(true).catch(() => {});
     }, 5000);
     return () => clearInterval(id);
-  }, [isGenerating, isSwitchingGpu, isSwitchingModel, isTogglingTunnel, loadInfo]);
+  }, [isGenerating, isReloadingVram, isSwitchingGpu, isSwitchingModel, isTogglingTunnel, loadInfo]);
 
   const handleSwitchModel = async (target: string) => {
-    if (!target || isGenerating || isSwitchingModel || isSwitchingGpu) return;
+    if (!target || isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram) return;
     if (info && target === info.model && info.loaded) return;
     setIsSwitchingModel(true);
     setSelectedModel(target);
@@ -139,7 +141,7 @@ export const App: React.FC = () => {
   };
 
   const handleSwitchGpu = async (devIdx: number) => {
-    if (!Number.isInteger(devIdx) || isGenerating || isSwitchingModel || isSwitchingGpu) return;
+    if (!Number.isInteger(devIdx) || isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram) return;
     if (info && info.device_index === devIdx && info.loaded) return;
     const gEntry = info?.gpus?.find((g) => g.index === devIdx);
     const label = gEntry ? `GPU ${gEntry.index} · ${gEntry.name}` : `GPU ${devIdx}`;
@@ -161,8 +163,34 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleReloadVramCap = async (vramCapMib: number): Promise<boolean> => {
+    if (isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram) return false;
+    const cleanMib = Number.isFinite(vramCapMib) && vramCapMib > 0 ? Math.round(vramCapMib) : 0;
+    const label = cleanMib > 0 ? t.vramCapFmt((cleanMib / 1024).toFixed(1)) : t.vramAutoLabel;
+    setIsReloadingVram(true);
+    setStatus(t.reloadingVram(label), "");
+    try {
+      const j = await apiReloadVramCap(cleanMib, true);
+      const resMib = typeof j.vram_cap_mib === "number" && Number.isFinite(j.vram_cap_mib) ? j.vram_cap_mib : cleanMib;
+      const doneLbl = resMib > 0 ? t.vramCapFmt((resMib / 1024).toFixed(1)) : t.vramAutoLabel;
+      setStatus(t.vramReloaded(doneLbl), "ok");
+      showToast(t.vramReloaded(doneLbl));
+      return true;
+    } catch (e) {
+      const m = (e as Error)?.message || String(e);
+      setStatus(t.errPrefix(m), "err");
+      showToast(t.errPrefix(m), 3800);
+      return false;
+    } finally {
+      try {
+        await loadInfo(true);
+      } catch {}
+      setIsReloadingVram(false);
+    }
+  };
+
   const handleClearCache = async () => {
-    if (isGenerating || isSwitchingModel || isSwitchingGpu || isClearingCache) return;
+    if (isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram || isClearingCache) return;
     setIsClearingCache(true);
     try {
       const j = await apiClearCache();
@@ -245,7 +273,7 @@ export const App: React.FC = () => {
     "dot" +
     (infoErrDot
       ? " err"
-      : !info || isSwitchingModel || isSwitchingGpu
+      : !info || isSwitchingModel || isSwitchingGpu || isReloadingVram
         ? " warn"
         : info.loaded
           ? ""
@@ -310,7 +338,8 @@ export const App: React.FC = () => {
           lang={lang}
           info={info}
           selectedModel={selectedModel}
-          busy={isGenerating || isSwitchingModel || isSwitchingGpu}
+          busy={isGenerating || isSwitchingModel || isSwitchingGpu || isReloadingVram}
+          isReloadingVram={isReloadingVram}
           isClearingCache={isClearingCache}
           isSavingWhitelist={isSavingWhitelist}
           isTogglingTunnel={isTogglingTunnel}
@@ -329,6 +358,7 @@ export const App: React.FC = () => {
             }
           }}
           onSwitchGpu={handleSwitchGpu}
+          onReloadVramCap={handleReloadVramCap}
           onClearCache={handleClearCache}
           onUpdateIpWhitelist={handleUpdateIpWhitelist}
           onToggleTunnel={handleToggleTunnel}
@@ -343,7 +373,7 @@ export const App: React.FC = () => {
           lang={lang}
           info={info}
           selectedModel={selectedModel}
-          busyExternal={isSwitchingModel || isSwitchingGpu}
+          busyExternal={isSwitchingModel || isSwitchingGpu || isReloadingVram}
           isGenerating={isGenerating}
           setIsGenerating={setIsGenerating}
           statusMsg={statusMsg}

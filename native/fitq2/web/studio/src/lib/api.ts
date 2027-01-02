@@ -108,6 +108,28 @@ export function apiSwitchDevice(device: number) {
   }>("/api/device/switch", { device });
 }
 
+export function apiReloadVramCap(vramCapMib: number, reload = true) {
+  return postJson<{
+    ok?: boolean;
+    reloaded?: boolean;
+    vram_cap_mib?: number;
+    vram_cap_gib?: number;
+    vram_min_mib?: number;
+    vram_full_mib?: number;
+    vram_est_mib?: number;
+    device_index?: number;
+    gpu?: string;
+    model?: string;
+    dtype?: string;
+    plan?: string;
+    dac?: string;
+    max_seq_len?: number;
+    vram_used_gib?: number;
+    vram_total_gib?: number;
+    process_vram_gib?: number;
+  }>("/api/vram/cap", { vram_cap_mib: Math.max(0, Math.round(vramCapMib)), reload });
+}
+
 export function apiStartTunnel() {
   return postJson<{
     ok?: boolean;

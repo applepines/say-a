@@ -172,6 +172,15 @@ struct RuntimeInfoSnapshot {
     std::string dac;
     int max_seq_len = 2048;
     bool loaded = false;
+    uint64_t vram_cap_mib = 0;         // 0 = Auto (unlimited / automatic)
+    uint64_t vram_min_mib = 1024;      // Minimum feasible VRAM cap for active checkpoint (MiB)
+    uint64_t vram_full_mib = 0;        // 100%-resident VRAM requirement for active checkpoint (MiB)
+    uint64_t vram_est_mib = 0;         // Current plan's estimated peak VRAM including GPU DAC (MiB)
+    int resident_moe_layers = 0;
+    int total_moe_layers = 0;
+    int offloaded_tower_layers = 0;
+    int total_tower_layers = 0;
+    int offloaded_core_layers = 0;
 };
 
 // Strict FIFO bounded execution gate with disconnect-aware waiting and clean shutdown.
@@ -444,9 +453,22 @@ int resolve_model_entry(
     bool* out_used_generic_alias = nullptr
 );
 std::string build_available_models_json(ServerRuntime* rt);
+uint64_t estimated_dac_decoder_vram_bytes(bool dac_fp32) noexcept;
+void publish_plan_info_locked(ServerRuntime* rt, const std::string& model_id = "");
 PlanRequest build_runtime_plan_req(ServerRuntime* rt);
 bool load_or_switch_model_locked(ServerRuntime* rt, const ModelCatalogEntry& target);
 bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev);
+bool update_vram_cap_and_reload_locked(
+    ServerRuntime* rt,
+    uint64_t target_vram_cap_bytes,
+    bool force_reload = true
+);
+bool parse_vram_cap_request_mib(
+    yyjson_val* root,
+    uint64_t& out_cap_mib,
+    bool& out_reload,
+    std::string& err_out
+);
 
 // ---------------------------------------------------------------------------
 // server_request.cpp (Shared JSON parsing & validation across all endpoints)

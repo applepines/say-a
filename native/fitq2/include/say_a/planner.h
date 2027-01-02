@@ -25,6 +25,7 @@ struct PlanRequest {
     bool allow_fusion = true;    // Auto-fuse compatible vertical projections (qkvz, qkv, sh_gu)
     uint64_t vram_reserve_bytes = 512ull * 1024ull * 1024ull; // Headroom for WDDM / OS / runtime
     uint64_t vram_budget_override = 0; // Optional hard VRAM cap (e.g. for 4 GiB / 8 GiB testing)
+    uint64_t extra_reclaimable_vram_bytes = 0; // Caller-held VRAM to be freed before actual load (pre-flight only)
 };
 
 struct LayerPlan {
@@ -77,6 +78,8 @@ struct ExecutionPlan {
     uint64_t kv_state_vram_bytes = 0;
     uint64_t workspace_vram_bytes = 0;
     uint64_t estimated_peak_vram_bytes = 0;
+    uint64_t min_vram_bytes = 0;           // Minimum feasible VRAM budget at maximum CPU offload
+    uint64_t full_resident_vram_bytes = 0; // VRAM budget needed for 100% GPU-resident execution
     uint64_t pinned_staging_cap_bytes = 0;
     uint64_t pinned_offload_budget_bytes = 0;
 

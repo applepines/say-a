@@ -73,6 +73,51 @@
         }
       }
     },
+    "/api/vram/cap": {
+      "post": {
+        "summary": "Update usable VRAM cap (0 = Auto, or >= 1024 MiB / >= 1.0 GiB) and reload the active model",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vram_cap_mib": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1048576,
+                    "description": "Hard VRAM cap in MiB (0 = Auto / full available VRAM, otherwise 1024..1048576)"
+                  },
+                  "vram_cap_gib": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1024.0,
+                    "description": "Alternative hard VRAM cap in GiB (0 = Auto, otherwise 1.0..1024.0)"
+                  },
+                  "reload": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Force model and codec reload even when the cap value is unchanged"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reloaded model & VRAM telemetry"
+          },
+          "400": {
+            "description": "Invalid cap value or insufficient VRAM"
+          },
+          "429": {
+            "description": "Queue full or timeout"
+          }
+        }
+      }
+    },
     "/v1/tts": {
       "post": {
         "summary": "Synthesize speech (WAV or raw 44.1 kHz PCM16) with automatic model switching",

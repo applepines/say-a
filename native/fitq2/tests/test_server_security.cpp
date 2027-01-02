@@ -137,6 +137,58 @@ int test_ip_allowlist_and_exec_path_safety() {
     return 0;
 }
 
+int test_vram_cap_request_validation() {
+    auto parse_str = [](const char* json, uint64_t& cap_mib, bool& reload, std::string& err) -> bool {
+        yyjson_doc* doc = yyjson_read(json, std::strlen(json), 0);
+        if (!doc) return false;
+        const bool ok = parse_vram_cap_request_mib(yyjson_doc_get_root(doc), cap_mib, reload, err);
+        yyjson_doc_free(doc);
+        return ok;
+    };
+
+    uint64_t cap = 999;
+    bool reload = false;
+    std::string err;
+
+    // Auto (0 / null)
+    REQUIRE(parse_str("{\"vram_cap_mib\":0}", cap, reload, err));
+    REQUIRE(cap == 0 && reload == true);
+    REQUIRE(parse_str("{\"vram_cap_mib\":null,\"reload\":false}", cap, reload, err));
+    REQUIRE(cap == 0 && reload == false);
+    REQUIRE(parse_str("{\"vram_cap_gib\":0}", cap, reload, err));
+    REQUIRE(cap == 0 && reload == true);
+    REQUIRE(parse_str("{\"vram_cap_gib\":null}", cap, reload, err));
+    REQUIRE(cap == 0 && reload == true);
+
+    // Explicit MiB and GiB
+    REQUIRE(parse_str("{\"vram_cap_mib\":8192,\"reload\":true}", cap, reload, err));
+    REQUIRE(cap == 8192 && reload == true);
+    REQUIRE(parse_str("{\"vram_cap_mib\":1024}", cap, reload, err));
+    REQUIRE(cap == 1024);
+    REQUIRE(parse_str("{\"vram_cap_gib\":6.5}", cap, reload, err));
+    REQUIRE(cap == 6656);
+    REQUIRE(parse_str("{\"vram_cap_gib\":14.0}", cap, reload, err));
+    REQUIRE(cap == 14336);
+
+    // Reject invalid payloads
+    REQUIRE(!parse_str("{}", cap, reload, err));
+    REQUIRE(!parse_str("[]", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":512}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":-1}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":2000000}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":\"8192\"}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_gib\":0.5}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_gib\":-2.0}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_gib\":2048.0}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":8192,\"vram_cap_gib\":8.0}", cap, reload, err));
+    REQUIRE(!parse_str("{\"vram_cap_mib\":8192,\"reload\":\"yes\"}", cap, reload, err));
+
+    // SSOT DAC decoder VRAM estimate
+    REQUIRE(estimated_dac_decoder_vram_bytes(false) == (480ull << 20));
+    REQUIRE(estimated_dac_decoder_vram_bytes(true) == (850ull << 20));
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -151,6 +203,9 @@ int main() {
 
     if (test_ip_allowlist_and_exec_path_safety() != 0) return 1;
     std::cout << "[OK] IP/CIDR allowlist & executable path safety\n";
+
+    if (test_vram_cap_request_validation() != 0) return 1;
+    std::cout << "[OK] VRAM cap request parsing & SSOT DAC footprint checks\n";
 
     std::cout << "SAY_A_SERVER_SECURITY_TESTS_PASSED\n";
     return 0;

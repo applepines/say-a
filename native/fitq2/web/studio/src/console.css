@@ -317,6 +317,10 @@ body {
   white-space: nowrap;
 }
 
+.mono-pill.pill-acc {
+  color: var(--acc);
+}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -542,12 +546,170 @@ body {
   color: #34d399;
 }
 
+.vram-bar-wrap {
+  position: relative;
+}
+
 .vram-bar {
   display: flex;
   height: 6px;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
+}
+
+.vram-cap-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--acc);
+  box-shadow: 0 0 0 1px var(--surface);
+  pointer-events: none;
+  transition: left 0.12s ease;
+}
+
+.vram-cap-marker.dirty {
+  background: var(--warn);
+}
+
+.vram-cap-box {
+  margin-top: 4px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vram-cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vram-cap-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.vram-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--acc) 0%,
+    var(--acc) var(--slider-pct, 100%),
+    var(--surface-3) var(--slider-pct, 100%),
+    var(--surface-3) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.vram-slider:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vram-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid var(--acc);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.vram-slider:not(:disabled)::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 4px var(--acc-soft);
+}
+
+.vram-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid var(--acc);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+}
+
+.vram-scale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vram-scale-btn {
+  border: 0;
+  background: transparent;
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vram-scale-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.vram-scale-btn.vram-scale-full,
+.vram-scale-btn.active {
+  color: var(--acc);
+}
+
+.vram-scale-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vram-cap-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+  flex-wrap: wrap;
+}
+
+.vram-plan-hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  min-width: 0;
+  flex: 1 1 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vram-plan-hint.dirty {
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .mem-bar-other {
@@ -1064,6 +1226,71 @@ body {
   flex: 1;
   min-width: 220px;
   height: 40px;
+}
+
+.live-audio-bar {
+  flex: 1;
+  min-width: 220px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.live-pill.playing {
+  color: var(--acc);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.live-pill.playing .live-dot {
+  background: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+
+.live-track {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.live-track-buf {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--acc-soft);
+  transition: width 0.2s ease;
+}
+
+.live-track-play {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--acc), #38bdf8);
+  transition: width 0.12s linear;
 }
 
 .metrics-strip {

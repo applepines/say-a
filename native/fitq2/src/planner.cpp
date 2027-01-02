@@ -327,11 +327,27 @@ ExecutionPlan plan_execution(
     auto sat_sub_u64 = [](uint64_t a, uint64_t b) noexcept -> uint64_t {
         return (a > b) ? (a - b) : 0u;
     };
-    const uint64_t cuda_free = plan.gpu.cuda_mem_valid ? static_cast<uint64_t>(plan.gpu.free_bytes) : 0u;
-    const uint64_t dxgi_free = plan.gpu.dxgi_valid
+    uint64_t cuda_free = plan.gpu.cuda_mem_valid ? static_cast<uint64_t>(plan.gpu.free_bytes) : 0u;
+    uint64_t dxgi_free = plan.gpu.dxgi_valid
         ? sat_sub_u64(static_cast<uint64_t>(plan.gpu.dxgi_local_budget),
                       static_cast<uint64_t>(plan.gpu.dxgi_local_usage))
         : cuda_free;
+    if (req.extra_reclaimable_vram_bytes > 0) {
+        if (plan.gpu.cuda_mem_valid) {
+            const uint64_t cap_tot = static_cast<uint64_t>(plan.gpu.total_bytes);
+            cuda_free = (cap_tot > 0)
+                            ? std::min(cap_tot, cuda_free + req.extra_reclaimable_vram_bytes)
+                            : (cuda_free + req.extra_reclaimable_vram_bytes);
+        }
+        if (plan.gpu.dxgi_valid) {
+            const uint64_t cap_dxgi = static_cast<uint64_t>(plan.gpu.dxgi_local_budget);
+            dxgi_free = (cap_dxgi > 0)
+                            ? std::min(cap_dxgi, dxgi_free + req.extra_reclaimable_vram_bytes)
+                            : (dxgi_free + req.extra_reclaimable_vram_bytes);
+        } else {
+            dxgi_free = cuda_free;
+        }
+    }
     uint64_t phys_avail = std::min(cuda_free, dxgi_free);
     // Unified Memory (APU / Strix Halo / Jetson): if integrated GPU reports only a small BIOS
     // VRAM carveout (< 25% of unified RAM), expand budget safely to the GTT/UMA pool so we stay
@@ -346,8 +362,9 @@ ExecutionPlan plan_execution(
         }
     }
 
-    plan.gpu_other_used_bytes = plan.gpu.used_vram_bytes();
-    plan.gpu_shared_detected = (req.vram_budget_override == 0) && plan.gpu.has_competing_workload();
+    plan.gpu_other_used_bytes = sat_sub_u64(plan.gpu.used_vram_bytes(), req.extra_reclaimable_vram_bytes);
+    plan.gpu_shared_detected = (req.vram_budget_override == 0) &&
+                               plan.gpu.has_competing_workload(req.extra_reclaimable_vram_bytes);
 
     // When NVML reports free VRAM before our primary CUDA context (~380-430 MiB) is initialized on this
     // GPU, account for that incoming context overhead upfront so shared-GPU safety margins stay accurate!
@@ -417,6 +434,45 @@ ExecutionPlan plan_execution(
         sum_per_exp += per_e;
         max_per_exp = std::max(max_per_exp, per_e);
         total_all_moe += plan.layers[li].moe_full_bytes;
+    }
+
+    // Compute exact checkpoint-level VRAM bounds (minimum feasible offload floor & 100% resident requirement)
+    // once from manifest data so UI sliders and server telemetry stay 100% data-driven (SSOT).
+    {
+        uint64_t total_tw_offload = 0;
+        uint64_t max_all_stage_op = 0;
+        for (int ti = 0; ti < n_tw_total; ++ti) {
+            total_tw_offload += tw_offload_bytes[static_cast<size_t>(ti)];
+            max_all_stage_op = std::max(max_all_stage_op, tw_max_op_bytes[static_cast<size_t>(ti)]);
+        }
+        uint64_t total_core_offload = 0;
+        for (int li = 0; li < num_layers; ++li) {
+            total_core_offload += plan.layers[li].core_offload_bytes;
+            max_all_stage_op = std::max(max_all_stage_op, plan.layers[li].core_max_op_bytes);
+        }
+        const uint64_t min_non_moe = sat_sub_u64(plan.non_moe_vram_bytes, total_tw_offload + total_core_offload);
+        const int min_seq = (req.max_seq_len > 0) ? std::max(128, req.max_seq_len) : 1024;
+        const uint64_t min_kv = dn_state_total + static_cast<uint64_t>(min_seq) * kv_per_tok_bytes;
+        const int min_pf = std::min(std::clamp(req.prefill_chunk, 16, 256), 16);
+        const uint64_t min_ws = compute_workspace_layout(
+            cfg, min_pf, static_cast<size_t>(max_all_stage_op), (min_pf > 16) || has_unrotated_quant).total_bytes;
+        const uint64_t min_moe_shared = 2ull * static_cast<uint64_t>(top_k) * max_per_exp;
+        const uint64_t min_base = plan.embed_vram_bytes + min_non_moe + min_kv + min_ws + min_moe_shared;
+        const uint64_t min_res_floor = std::min<uint64_t>(req.vram_reserve_bytes, 160ull << 20);
+        const uint64_t min_by_floor = min_base + min_res_floor;
+        const uint64_t min_by_ratio = (min_base * 12ull + 10ull) / 11ull; // Solves B - B/12 >= min_base
+        const uint64_t min_by_cap = min_base + req.vram_reserve_bytes;
+        plan.min_vram_bytes = std::max<uint64_t>(
+            1024ull << 20, std::max(min_by_floor, std::min(min_by_ratio, min_by_cap)));
+
+        const int full_seq = (req.max_seq_len > 0) ? std::max(128, req.max_seq_len) : 2048;
+        const uint64_t full_kv = dn_state_total + static_cast<uint64_t>(full_seq) * kv_per_tok_bytes;
+        const int full_pf = std::clamp(req.prefill_chunk, 16, 256);
+        const uint64_t full_ws = compute_workspace_layout(
+            cfg, full_pf, 0, (full_pf > 16) || has_unrotated_quant).total_bytes;
+        plan.full_resident_vram_bytes =
+            plan.embed_vram_bytes + plan.non_moe_vram_bytes + total_all_moe +
+            full_kv + full_ws + req.vram_reserve_bytes;
     }
 
     if (req.max_seq_len > 0) {

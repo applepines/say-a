@@ -9,6 +9,7 @@ interface ServerControlPanelProps {
   info: ServerInfo | null;
   selectedModel: string;
   busy: boolean;
+  isReloadingVram: boolean;
   isClearingCache: boolean;
   isSavingWhitelist: boolean;
   isTogglingTunnel: boolean;
@@ -17,6 +18,7 @@ interface ServerControlPanelProps {
   onSwitchModel: (model: string) => void;
   onRefreshModels: () => void;
   onSwitchGpu: (dev: number) => void;
+  onReloadVramCap: (vramCapMib: number) => Promise<boolean>;
   onClearCache: () => void;
   onUpdateIpWhitelist: (payload: { enabled?: boolean; ips?: string }) => Promise<boolean>;
   onToggleTunnel: () => void;
@@ -38,6 +40,7 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
   info,
   selectedModel,
   busy,
+  isReloadingVram,
   isClearingCache,
   isSavingWhitelist,
   isTogglingTunnel,
@@ -46,6 +49,7 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
   onSwitchModel,
   onRefreshModels,
   onSwitchGpu,
+  onReloadVramCap,
   onClearCache,
   onUpdateIpWhitelist,
   onToggleTunnel,
@@ -57,6 +61,8 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
   const [copiedKey, setCopiedKey] = useState("");
   const [wlDraft, setWlDraft] = useState("");
   const [wlDirty, setWlDirty] = useState(false);
+  const [vramDraftGib, setVramDraftGib] = useState<number | null>(null);
+  const [vramDirty, setVramDirty] = useState(false);
 
   const wl = info?.ip_whitelist;
   const wlEnabled = !!wl?.enabled;
@@ -92,6 +98,91 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
   const vramSelfPct = vTotNum > 0 ? Math.max(0, Math.min(vramPct, (pVramNum / vTotNum) * 100)) : 0;
   const vramOtherPct = Math.max(0, vramPct - vramSelfPct);
 
+  const devIdx = info && Number.isInteger(info.device_index) ? info.device_index! : 0;
+  const gpus = info && Array.isArray(info.gpus) ? info.gpus : [];
+
+  const vramStepGib = 0.5;
+  const rawMinGib =
+    info && typeof info.vram_min_mib === "number" && Number.isFinite(info.vram_min_mib) && info.vram_min_mib > 0
+      ? Math.max(1.0, Math.ceil((info.vram_min_mib / 1024) * 2) / 2)
+      : 2.0;
+  const vramMaxGib = vTotNum > 0 ? Math.max(rawMinGib + vramStepGib, Math.ceil(vTotNum * 2) / 2) : 24.0;
+  const vramMinGib = Math.max(1.0, Math.min(rawMinGib, vramMaxGib - vramStepGib));
+  const vramFullGib =
+    info && typeof info.vram_full_mib === "number" && Number.isFinite(info.vram_full_mib) && info.vram_full_mib > 0
+      ? Math.ceil((info.vram_full_mib / 1024) * 2) / 2
+      : 0;
+  const serverCapMib =
+    info && typeof info.vram_cap_mib === "number" && Number.isFinite(info.vram_cap_mib) && info.vram_cap_mib > 0
+      ? Math.round(info.vram_cap_mib)
+      : 0;
+  const savedSliderGib =
+    serverCapMib <= 0 || serverCapMib / 1024 >= vramMaxGib
+      ? vramMaxGib
+      : Math.max(vramMinGib, Math.min(vramMaxGib - vramStepGib, Math.round((serverCapMib / 1024) * 2) / 2));
+
+  useEffect(() => {
+    setVramDirty(false);
+    setVramDraftGib(savedSliderGib);
+  }, [devIdx]);
+
+  useEffect(() => {
+    if (!vramDirty) {
+      setVramDraftGib(savedSliderGib);
+    }
+  }, [savedSliderGib, vramDirty]);
+
+  const effectiveSliderGib =
+    vramDraftGib !== null
+      ? Math.max(vramMinGib, Math.min(vramMaxGib, vramDraftGib))
+      : savedSliderGib;
+  const isDraftAuto = effectiveSliderGib >= vramMaxGib - 0.01;
+  const targetCapMib = isDraftAuto ? 0 : Math.round(effectiveSliderGib * 1024);
+  const sliderFillPct =
+    vramMaxGib > vramMinGib
+      ? Math.max(0, Math.min(100, ((effectiveSliderGib - vramMinGib) / (vramMaxGib - vramMinGib)) * 100))
+      : 100;
+  const capBarPct =
+    !isDraftAuto && vTotNum > 0
+      ? Math.max(0, Math.min(100, (effectiveSliderGib / vTotNum) * 100))
+      : null;
+
+  const setSliderGib = (nextGib: number) => {
+    const clamped = Math.max(vramMinGib, Math.min(vramMaxGib, Math.round(nextGib * 2) / 2));
+    const nextIsAuto = clamped >= vramMaxGib - 0.01;
+    const nextMib = nextIsAuto ? 0 : Math.round(clamped * 1024);
+    const savedNormMib = savedSliderGib >= vramMaxGib - 0.01 ? 0 : Math.round(savedSliderGib * 1024);
+    setVramDraftGib(clamped);
+    setVramDirty(nextMib !== savedNormMib);
+  };
+
+  const dacTag = info?.dac && /\bcpu\b/i.test(info.dac) && !/\b(?:cuda|hip):/i.test(info.dac) ? "CPU DAC" : "GPU DAC";
+  const resMoe = info && Number.isInteger(info.resident_moe_layers) ? info.resident_moe_layers! : 0;
+  const totMoe = info && Number.isInteger(info.total_moe_layers) ? info.total_moe_layers! : 0;
+  const offTw = info && Number.isInteger(info.offloaded_tower_layers) ? info.offloaded_tower_layers! : 0;
+  const offCore = info && Number.isInteger(info.offloaded_core_layers) ? info.offloaded_core_layers! : 0;
+
+  let vramPlanText = "";
+  if (vramDirty) {
+    if (isDraftAuto) {
+      vramPlanText = t.vramPreviewAuto;
+    } else if (vramFullGib > 0 && effectiveSliderGib >= vramFullGib) {
+      vramPlanText = t.vramPreviewFull;
+    } else if (effectiveSliderGib >= 5.5) {
+      vramPlanText = t.vramPreviewMoe;
+    } else {
+      vramPlanText = t.vramPreviewLow;
+    }
+  } else if (info?.loaded && totMoe > 0) {
+    if (offTw > 0 || offCore > 0) {
+      vramPlanText = t.vramPlanLowVram(dacTag);
+    } else if (resMoe >= totMoe) {
+      vramPlanText = t.vramPlanResident(resMoe, totMoe, dacTag);
+    } else {
+      vramPlanText = t.vramPlanOffload(resMoe, totMoe, dacTag);
+    }
+  }
+
   const rUsedNum = info && Number.isFinite(info.ram_used_gib) ? info.ram_used_gib! : 0;
   const rTotNum = info && Number.isFinite(info.ram_total_gib) ? info.ram_total_gib! : 0;
   const pRamNum = info && Number.isFinite(info.process_ram_gib) ? info.process_ram_gib! : 0;
@@ -109,9 +200,6 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
   const ramModelPct = Math.max(0, ramSelfTotalPct - ramCachePct);
   const ramOtherPct = Math.max(0, ramPct - ramSelfTotalPct);
   const memLevel = (pct: number) => (pct >= 92 ? " crit" : pct >= 82 ? " warn" : "");
-
-  const devIdx = info && Number.isInteger(info.device_index) ? info.device_index! : 0;
-  const gpus = info && Array.isArray(info.gpus) ? info.gpus : [];
 
   const tun = info?.tunnel || {};
   const canManage = !!tun.can_manage;
@@ -248,16 +336,119 @@ export const ServerControlPanel: React.FC<ServerControlPanelProps> = ({
                   {info ? `${vUsed} / ${vTot} GiB` : "-"}
                 </span>
               </div>
-              <div className="vram-bar" title={t.vramLabel}>
-                {pVramNum > 0 ? (
-                  <>
-                    <div className="mem-bar-other" style={{ width: `${vramOtherPct.toFixed(1)}%` }} />
-                    <div className={`vram-bar-fill${memLevel(vramPct)}`} style={{ width: `${vramSelfPct.toFixed(1)}%` }} />
-                  </>
-                ) : (
-                  <div className={`vram-bar-fill${memLevel(vramPct)}`} style={{ width: `${vramPct.toFixed(1)}%` }} />
+              <div className="vram-bar-wrap">
+                <div className="vram-bar" title={t.vramLabel}>
+                  {pVramNum > 0 ? (
+                    <>
+                      <div className="mem-bar-other" style={{ width: `${vramOtherPct.toFixed(1)}%` }} />
+                      <div className={`vram-bar-fill${memLevel(vramPct)}`} style={{ width: `${vramSelfPct.toFixed(1)}%` }} />
+                    </>
+                  ) : (
+                    <div className={`vram-bar-fill${memLevel(vramPct)}`} style={{ width: `${vramPct.toFixed(1)}%` }} />
+                  )}
+                </div>
+                {capBarPct !== null && (
+                  <div
+                    id="vramCapMarker"
+                    className={`vram-cap-marker${vramDirty ? " dirty" : ""}`}
+                    style={{ left: `${capBarPct.toFixed(1)}%` }}
+                    title={t.vramCapFmt(effectiveSliderGib.toFixed(1))}
+                  />
                 )}
               </div>
+
+              {vTotNum > 0 && (
+                <div className="vram-cap-box" id="vramCapBox">
+                  <div className="vram-cap-head">
+                    <div className="label-row">
+                      <label className="vram-cap-label" htmlFor="vramCapSlider">
+                        {t.vramCapTitle}
+                      </label>
+                      <HelpTip text={t.vramCapDesc} />
+                    </div>
+                    <span
+                      className={`mono-pill${vramDirty || !isDraftAuto ? " pill-acc" : ""}`}
+                      id="vramCapReadout"
+                    >
+                      {isDraftAuto ? t.vramAutoLabel : t.vramCapFmt(effectiveSliderGib.toFixed(1))}
+                    </span>
+                  </div>
+
+                  <input
+                    id="vramCapSlider"
+                    type="range"
+                    className="vram-slider"
+                    min={vramMinGib}
+                    max={vramMaxGib}
+                    step={vramStepGib}
+                    value={effectiveSliderGib}
+                    disabled={busy}
+                    style={{ "--slider-pct": `${sliderFillPct.toFixed(1)}%` } as React.CSSProperties}
+                    aria-label={t.vramCapTitle}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val)) setSliderGib(val);
+                    }}
+                  />
+
+                  <div className="vram-scale-row">
+                    <button
+                      type="button"
+                      className="vram-scale-btn"
+                      disabled={busy}
+                      onClick={() => setSliderGib(vramMinGib)}
+                    >
+                      {t.vramMinChip(vramMinGib.toFixed(1))}
+                    </button>
+                    {vramFullGib > vramMinGib && vramFullGib < vramMaxGib && (
+                      <button
+                        type="button"
+                        id="vramFullPresetBtn"
+                        className="vram-scale-btn vram-scale-full"
+                        disabled={busy}
+                        onClick={() => setSliderGib(vramFullGib)}
+                      >
+                        {t.vramFullChip(vramFullGib.toFixed(1))}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      id="vramAutoPresetBtn"
+                      className={`vram-scale-btn${isDraftAuto ? " active" : ""}`}
+                      disabled={busy}
+                      onClick={() => setSliderGib(vramMaxGib)}
+                    >
+                      {t.vramAutoChip(vramMaxGib % 1 === 0 ? vramMaxGib.toFixed(0) : vramMaxGib.toFixed(1))}
+                    </button>
+                  </div>
+
+                  <div className="vram-cap-foot">
+                    <span
+                      className={`vram-plan-hint${vramDirty ? " dirty" : ""}`}
+                      id="vramPlanHint"
+                      title={info?.plan || ""}
+                    >
+                      {vramPlanText || (info?.dac || "-")}
+                    </span>
+                    <button
+                      type="button"
+                      id="reloadVramBtn"
+                      className={`btn btn-xs${vramDirty ? " btn-primary" : " btn-outline"}`}
+                      disabled={busy}
+                      onClick={async () => {
+                        await onReloadVramCap(targetCapMib);
+                        setVramDirty(false);
+                      }}
+                    >
+                      {isReloadingVram
+                        ? t.vramReloadingBtn
+                        : vramDirty
+                          ? t.vramApplyReloadBtn
+                          : t.vramReloadBtn}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mem-meter">

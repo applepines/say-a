@@ -275,7 +275,7 @@ void reload_ref_encoder_for_current_vram(ServerRuntime* rt) {
         }
         if (rt->opts.plan_req.vram_budget_override > 0) {
             const uint64_t dec_est =
-                rt->dec_codec.using_cuda() ? (rt->opts.dac_fp32 ? (850ull << 20) : (480ull << 20)) : 0ull;
+                rt->dec_codec.using_cuda() ? estimated_dac_decoder_vram_bytes(rt->opts.dac_fp32) : 0ull;
             const uint64_t used_est = rt->model->plan.estimated_peak_vram_bytes + dec_est;
             const uint64_t cap_rem = (rt->opts.plan_req.vram_budget_override > used_est)
                                          ? (rt->opts.plan_req.vram_budget_override - used_est)
@@ -840,12 +840,68 @@ std::string build_available_models_json(ServerRuntime* rt) {
     return oss.str();
 }
 
+uint64_t estimated_dac_decoder_vram_bytes(bool dac_fp32) noexcept {
+    return dac_fp32 ? (850ull << 20) : (480ull << 20);
+}
+
+static uint64_t subtract_dac_from_explicit_cap(uint64_t cap_bytes, bool dac_fp32) noexcept {
+    if (cap_bytes == 0) return 0;
+    const uint64_t dec_total = estimated_dac_decoder_vram_bytes(dac_fp32);
+    constexpr uint64_t kMinBudgetFloor = 1024ull << 20;
+    if (cap_bytes > dec_total + kMinBudgetFloor) {
+        return cap_bytes - dec_total;
+    }
+    if (cap_bytes > kMinBudgetFloor) {
+        return kMinBudgetFloor;
+    }
+    return cap_bytes;
+}
+
+void publish_plan_info_locked(ServerRuntime* rt, const std::string& model_id) {
+    auto ceil_mib = [](uint64_t b) noexcept -> uint64_t {
+        return (b + (1ull << 20) - 1ull) >> 20;
+    };
+    const bool dec_cuda = rt->dec_codec.using_cuda();
+    const bool enc_cuda = rt->enc_codec.has_encoder() && rt->enc_codec.using_cuda();
+    const uint64_t dec_bytes = estimated_dac_decoder_vram_bytes(rt->opts.dac_fp32);
+    const uint64_t cap_mib = rt->opts.plan_req.vram_budget_override >> 20;
+
+    std::lock_guard<std::mutex> ilk(rt->info_mutex);
+    if (!model_id.empty()) {
+        rt->info.model = model_id;
+    }
+    rt->info.vram_cap_mib = cap_mib;
+    if (rt->model) {
+        const auto& pl = rt->model->plan;
+        rt->info.dtype = (pl.compute_dtype == DTYPE_BF16 ? "BF16" : "FP16");
+        rt->info.plan = pl.summary();
+        rt->info.max_seq_len = pl.max_seq_len;
+        rt->info.vram_min_mib = std::max<uint64_t>(1024u, ceil_mib(pl.min_vram_bytes));
+        const uint64_t full_with_dac =
+            pl.full_resident_vram_bytes +
+            ((rt->opts.dac_device != CodecDevice::Cpu) ? dec_bytes : 0ull);
+        rt->info.vram_full_mib = ceil_mib(full_with_dac);
+        uint64_t est = pl.estimated_peak_vram_bytes;
+        if (dec_cuda) est += dec_bytes;
+        if (enc_cuda) est += (794ull << 20);
+        rt->info.vram_est_mib = ceil_mib(est);
+        rt->info.resident_moe_layers = pl.resident_moe_layers;
+        rt->info.total_moe_layers = static_cast<int>(pl.layers.size());
+        rt->info.offloaded_tower_layers = pl.offloaded_tower_layers;
+        rt->info.total_tower_layers = pl.total_tower_layers;
+        rt->info.offloaded_core_layers = pl.offloaded_core_layers;
+        rt->info.loaded = true;
+    }
+}
+
 PlanRequest build_runtime_plan_req(ServerRuntime* rt) {
     PlanRequest preq = rt->opts.plan_req;
     preq.device_index = rt->device_idx;
     if (rt->dec_codec.using_cuda()) {
-        const uint64_t dec_reserve = rt->opts.dac_fp32 ? (512ull << 20) : (320ull << 20);
         if (preq.vram_budget_override == 0) {
+            // dec_codec static weights are already deducted from live cudaMemGetInfo free_b;
+            // reserve only the streaming runtime activation headroom.
+            const uint64_t dec_reserve = rt->opts.dac_fp32 ? (512ull << 20) : (320ull << 20);
             size_t free_b = 0, total_b = 0;
             {
                 CudaDeviceGuard cg(rt->device_idx);
@@ -855,13 +911,8 @@ PlanRequest build_runtime_plan_req(ServerRuntime* rt) {
                 preq.vram_budget_override = static_cast<uint64_t>(free_b) - dec_reserve;
             }
         } else {
-            // Checked subtraction so explicit --vram-cap also reserves GPU DAC decoder footprint (P1-17).
-            constexpr uint64_t kMinBudgetFloor = 1024ull << 20;
-            if (preq.vram_budget_override > dec_reserve + kMinBudgetFloor) {
-                preq.vram_budget_override -= dec_reserve;
-            } else if (preq.vram_budget_override > kMinBudgetFloor) {
-                preq.vram_budget_override = kMinBudgetFloor;
-            }
+            // Explicit VRAM cap covers total Say-A GPU footprint (model + GPU DAC decoder).
+            preq.vram_budget_override = subtract_dac_from_explicit_cap(preq.vram_budget_override, rt->opts.dac_fp32);
         }
     }
     return preq;
@@ -967,12 +1018,8 @@ bool load_or_switch_model_locked(ServerRuntime* rt, const ModelCatalogEntry& tar
                 }
             }
             rt->active_model_idx = matched_idx;
-            rt->info.model = entry.id;
-            rt->info.dtype = (rt->model->plan.compute_dtype == DTYPE_BF16 ? "BF16" : "FP16");
-            rt->info.plan = rt->model->plan.summary();
-            rt->info.max_seq_len = rt->model->plan.max_seq_len;
-            rt->info.loaded = true;
         }
+        publish_plan_info_locked(rt, entry.id);
     };
 
     try {
@@ -1027,7 +1074,13 @@ bool load_or_switch_model_locked(ServerRuntime* rt, const ModelCatalogEntry& tar
     return true;
 }
 
-bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
+// Shared SSOT runtime reload implementation for GPU switching and VRAM cap updates.
+static bool reload_runtime_locked(
+    ServerRuntime* rt,
+    int target_dev,
+    uint64_t target_vram_cap_bytes,
+    bool force_reload
+) {
     const GpuInfo* target_gpu = nullptr;
     for (const auto& g : rt->gpus) {
         if (g.index == target_dev) {
@@ -1046,6 +1099,7 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
     int prev_dev = 0;
     std::string prev_gpu_name;
     bool prev_was_loaded = false;
+    const uint64_t prev_vram_cap_bytes = rt->opts.plan_req.vram_budget_override;
     std::filesystem::path ckpt_dir;
     std::string model_id;
     {
@@ -1057,36 +1111,92 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
         model_id = (rt->active_model_idx < rt->models.size())
                        ? rt->models[rt->active_model_idx].id
                        : clean_model_display_name(ckpt_dir);
-        if (prev_was_loaded && target_dev == prev_dev && rt->model && rt->engine) {
+        if (!force_reload && prev_was_loaded && target_dev == prev_dev &&
+            target_vram_cap_bytes == prev_vram_cap_bytes &&
+            rt->model && rt->engine && rt->dec_codec.has_decoder()) {
             return false;
         }
         rt->info.loaded = false;
     }
 
+    if (!rt->opts.models_dir.empty() && !is_path_within_root(ckpt_dir, rt->opts.models_dir)) {
+        {
+            std::lock_guard<std::mutex> ilk(rt->info_mutex);
+            rt->info.loaded = prev_was_loaded;
+        }
+        throw std::invalid_argument("checkpoint path escapes configured --models-dir");
+    }
+
+    const bool changing_device = (target_dev != prev_dev);
     const std::string target_gpu_name = target_gpu->name;
-    // Pre-flight feasibility check BEFORE tearing down prev_dev or touching target_dev VRAM!
-    // Uses zero-context NVML probe + pure manifest metadata so failed switches cause ZERO disruption.
+
+    // Pre-flight feasibility check BEFORE tearing down prev_dev or disrupting active inference!
+    // On same-GPU reloads, account for VRAM currently held by this process that teardown will free.
     {
-        Drama3Config pre_cfg = Drama3Config::load_from_file(ckpt_dir / "config.json");
-        Fitq2Checkpoint pre_ckpt;
-        pre_ckpt.open(ckpt_dir);
-        PlanRequest pre_req = rt->opts.plan_req;
-        pre_req.device_index = target_dev;
+        uint64_t own_reclaimable = 0;
+        if (!changing_device && prev_was_loaded) {
+            uint64_t est_own = 0;
+            {
+                std::lock_guard<std::mutex> ilk(rt->info_mutex);
+                if (rt->model) est_own += rt->model->plan.estimated_peak_vram_bytes;
+            }
+            if (rt->dec_codec.using_cuda()) est_own += estimated_dac_decoder_vram_bytes(rt->opts.dac_fp32);
+            if (rt->enc_codec.has_encoder() && rt->enc_codec.using_cuda()) est_own += (794ull << 20);
+            const GpuInfo live_g = probe_gpu_memory(target_dev, /*allow_cuda_ctx_init=*/false);
+            const uint64_t nvml_own = (live_g.process_vram_bytes > (400ull << 20))
+                                          ? static_cast<uint64_t>(live_g.process_vram_bytes - (400ull << 20))
+                                          : 0ull;
+            own_reclaimable = std::max(est_own, nvml_own);
+        }
+
         try {
+            Drama3Config pre_cfg = Drama3Config::load_from_file(ckpt_dir / "config.json");
+            validate_checkpoint_codec_compat(pre_cfg);
+            Fitq2Checkpoint pre_ckpt;
+            pre_ckpt.open(ckpt_dir);
+            PlanRequest pre_req = rt->opts.plan_req;
+            pre_req.device_index = target_dev;
+            pre_req.vram_budget_override = target_vram_cap_bytes;
+            pre_req.extra_reclaimable_vram_bytes = own_reclaimable;
+            const bool expect_gpu_dac =
+                (rt->opts.dac_device == CodecDevice::Cuda) ||
+                (rt->opts.dac_device == CodecDevice::Auto &&
+                 pre_req.vram_budget_override >= (5200ull << 20));
+            if (expect_gpu_dac && pre_req.vram_budget_override > 0) {
+                pre_req.vram_budget_override =
+                    subtract_dac_from_explicit_cap(pre_req.vram_budget_override, rt->opts.dac_fp32);
+            }
             (void)plan_execution(pre_cfg, pre_ckpt, pre_req);
         } catch (const std::exception& ex) {
             {
                 std::lock_guard<std::mutex> ilk(rt->info_mutex);
                 rt->info.loaded = prev_was_loaded;
             }
+            if (changing_device) {
+                throw std::invalid_argument(
+                    "Cannot switch to GPU " + std::to_string(target_dev) + " (" + target_gpu_name + "): " + ex.what());
+            }
             throw std::invalid_argument(
-                "Cannot switch to GPU " + std::to_string(target_dev) + " (" + target_gpu_name + "): " + ex.what());
+                "Cannot reload with VRAM cap " +
+                (target_vram_cap_bytes == 0
+                     ? std::string("Auto")
+                     : (std::to_string(target_vram_cap_bytes >> 20) + " MiB")) +
+                ": " + ex.what());
         }
     }
 
     const auto t0 = Clock::now();
-    std::cout << "[Say-A Native Serve] Switching GPU " << prev_dev << " (" << prev_gpu_name << ") -> "
-              << target_dev << " (" << target_gpu_name << ")...\n" << std::flush;
+    if (changing_device) {
+        std::cout << "[Say-A Native Serve] Switching GPU " << prev_dev << " (" << prev_gpu_name << ") -> "
+                  << target_dev << " (" << target_gpu_name << ")...\n" << std::flush;
+    } else {
+        std::cout << "[Say-A Native Serve] Reloading " << model_id << " on GPU " << target_dev
+                  << " (" << target_gpu_name << ") with VRAM cap="
+                  << (target_vram_cap_bytes == 0
+                          ? std::string("Auto")
+                          : (std::to_string(target_vram_cap_bytes >> 20) + " MiB"))
+                  << "...\n" << std::flush;
+    }
 
     auto teardown_on_device = [&](int dev, int next_dev, bool reset_ctx) {
         rt->enc_codec.reset();
@@ -1113,12 +1223,14 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
         }
     };
 
-    auto load_all_on_device = [&](int dev, const std::string& gname) {
+    auto load_all_on_device = [&](int dev, const std::string& gname, uint64_t cap_bytes) {
         (void)cudaSetDevice(dev);
+        rt->opts.plan_req.vram_budget_override = cap_bytes;
         {
             std::lock_guard<std::mutex> ilk(rt->info_mutex);
             rt->device_idx = dev;
             rt->gpu_name = gname;
+            rt->info.vram_cap_mib = cap_bytes >> 20;
         }
         CodecLoadOptions dec_opt;
         dec_opt.device = rt->opts.dac_device;
@@ -1126,7 +1238,7 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
         dec_opt.load_encoder = false;
         dec_opt.load_decoder = true;
         dec_opt.decode_fp32 = rt->opts.dac_fp32;
-        dec_opt.vram_budget_override = rt->opts.plan_req.vram_budget_override;
+        dec_opt.vram_budget_override = cap_bytes;
         rt->dec_codec.load(rt->opts.codec_path, dec_opt);
         refresh_dac_snapshot(rt);
 
@@ -1137,40 +1249,35 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
             std::lock_guard<std::mutex> ilk(rt->info_mutex);
             rt->model = std::move(new_model);
             rt->engine = std::move(new_engine);
-        }
-        reload_ref_encoder_for_current_vram(rt);
-        {
-            std::lock_guard<std::mutex> ilk(rt->info_mutex);
             rt->device_idx = dev;
             rt->gpu_name = gname;
-            rt->info.model = model_id;
-            rt->info.dtype = (rt->model->plan.compute_dtype == DTYPE_BF16 ? "BF16" : "FP16");
-            rt->info.plan = rt->model->plan.summary();
-            rt->info.max_seq_len = rt->model->plan.max_seq_len;
-            rt->info.loaded = true;
         }
+        reload_ref_encoder_for_current_vram(rt);
+        publish_plan_info_locked(rt, model_id);
     };
 
-    teardown_on_device(prev_dev, target_dev, /*reset_ctx=*/target_dev != prev_dev);
+    teardown_on_device(prev_dev, target_dev, /*reset_ctx=*/changing_device);
     try {
-        load_all_on_device(target_dev, target_gpu_name);
+        load_all_on_device(target_dev, target_gpu_name, target_vram_cap_bytes);
     } catch (const std::exception& ex) {
-        std::cerr << "[Say-A Native Serve] GPU switch to " << target_dev << " (" << target_gpu_name
+        std::cerr << "[Say-A Native Serve] " << (changing_device ? "GPU switch" : "VRAM reload")
+                  << " on GPU " << target_dev << " (" << target_gpu_name
                   << ") failed: " << ex.what() << "\n";
-        teardown_on_device(target_dev, prev_dev, /*reset_ctx=*/target_dev != prev_dev);
+        teardown_on_device(target_dev, prev_dev, /*reset_ctx=*/changing_device);
+        rt->opts.plan_req.vram_budget_override = prev_vram_cap_bytes;
         if (prev_was_loaded) {
-            std::cerr << "[Say-A Native Serve] Rolling back to previous GPU " << prev_dev
-                      << " (" << prev_gpu_name << ")...\n";
+            std::cerr << "[Say-A Native Serve] Rolling back to previous runtime (GPU " << prev_dev
+                      << ", cap=" << (prev_vram_cap_bytes >> 20) << " MiB)...\n";
             try {
-                load_all_on_device(prev_dev, prev_gpu_name);
+                load_all_on_device(prev_dev, prev_gpu_name, prev_vram_cap_bytes);
             } catch (const std::exception& rb_ex) {
-                std::cerr << "[Say-A Native Serve] Rollback to GPU " << prev_dev
-                          << " also failed: " << rb_ex.what() << "\n";
+                std::cerr << "[Say-A Native Serve] Rollback also failed: " << rb_ex.what() << "\n";
                 std::lock_guard<std::mutex> ilk(rt->info_mutex);
                 rt->device_idx = prev_dev;
                 rt->gpu_name = prev_gpu_name;
+                rt->info.vram_cap_mib = prev_vram_cap_bytes >> 20;
                 rt->info.loaded = false;
-                rt->info.plan = "unloaded after failed GPU switch";
+                rt->info.plan = changing_device ? "unloaded after failed GPU switch" : "unloaded after failed VRAM reload";
             }
             refresh_dac_snapshot(rt);
         } else {
@@ -1178,8 +1285,9 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
                 std::lock_guard<std::mutex> ilk(rt->info_mutex);
                 rt->device_idx = prev_dev;
                 rt->gpu_name = prev_gpu_name;
+                rt->info.vram_cap_mib = prev_vram_cap_bytes >> 20;
                 rt->info.loaded = false;
-                rt->info.plan = "unloaded after failed GPU switch";
+                rt->info.plan = changing_device ? "unloaded after failed GPU switch" : "unloaded after failed VRAM reload";
             }
             refresh_dac_snapshot(rt);
         }
@@ -1187,12 +1295,30 @@ bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
     }
 
     const double el_s = std::chrono::duration<double>(Clock::now() - t0).count();
-    std::cout << "[Say-A Native Serve] Switched to GPU " << target_dev << " (" << target_gpu_name
-              << ") in " << std::fixed << std::setprecision(2) << el_s << " s | "
+    std::cout << "[Say-A Native Serve] " << (changing_device ? "Switched to GPU " : "Reloaded on GPU ")
+              << target_dev << " (" << target_gpu_name << ") in "
+              << std::fixed << std::setprecision(2) << el_s << " s | "
               << rt->model->plan.summary()
               << " | dec=" << rt->dec_codec.device_summary()
               << " | enc=" << rt->enc_codec.device_summary() << "\n" << std::flush;
     return true;
+}
+
+bool switch_gpu_device_locked(ServerRuntime* rt, int target_dev) {
+    return reload_runtime_locked(rt, target_dev, rt->opts.plan_req.vram_budget_override, /*force_reload=*/false);
+}
+
+bool update_vram_cap_and_reload_locked(
+    ServerRuntime* rt,
+    uint64_t target_vram_cap_bytes,
+    bool force_reload
+) {
+    int cur_dev = 0;
+    {
+        std::lock_guard<std::mutex> ilk(rt->info_mutex);
+        cur_dev = rt->device_idx;
+    }
+    return reload_runtime_locked(rt, cur_dev, target_vram_cap_bytes, force_reload);
 }
 
 } // namespace say_a::fitq2::server_internal

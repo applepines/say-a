@@ -190,6 +190,17 @@ def run_console_chrome_e2e() -> None:
         "tunnel_start_mode": "ok",
         "switch_mode": "ok",
         "gpu_switch_mode": "ok",
+        "vram_cap_mode": "ok",
+        "vram_cap_mib": 0,
+        "vram_used_gib": 14.2,
+        "process_vram_gib": 13.7,
+        "resident_moe_layers": 40,
+        "total_moe_layers": 40,
+        "offloaded_tower_layers": 0,
+        "total_tower_layers": 13,
+        "offloaded_core_layers": 0,
+        "dac": "cuda:0 (enc=gpu, dec=fp16+fp32snake)",
+        "last_vram_cap_payload": None,
         "stream_mode": "ok",
         "stream_delay_s": 0.0,
         "last_stream_payload": None,
@@ -230,15 +241,24 @@ def run_console_chrome_e2e() -> None:
                     "device_index": state["device_index"],
                     "gpus": state["gpus"],
                     "plan": "GPU[0] Mock | MoE=40/40 resident",
-                    "dac": "cuda:0 (enc=gpu, dec=fp16+fp32snake)",
+                    "dac": state["dac"],
                     "cuda_graph": True,
                     "max_seq_len": 2048,
                     "max_refs_per_speaker": 4,
                     "max_total_refs": 16,
                     "max_http_body_bytes": 67108864,
-                    "vram_used_gib": 14.2,
-                    "vram_total_gib": 79.6,
-                    "process_vram_gib": 13.7,
+                    "vram_used_gib": state["vram_used_gib"],
+                    "vram_total_gib": next((g["vram_total_gib"] for g in state["gpus"] if g["index"] == state["device_index"]), 79.6),
+                    "process_vram_gib": state["process_vram_gib"],
+                    "vram_cap_mib": state["vram_cap_mib"],
+                    "vram_min_mib": 1536,
+                    "vram_full_mib": 14848,
+                    "vram_est_mib": int(round(state["process_vram_gib"] * 1024)),
+                    "resident_moe_layers": state["resident_moe_layers"],
+                    "total_moe_layers": state["total_moe_layers"],
+                    "offloaded_tower_layers": state["offloaded_tower_layers"],
+                    "total_tower_layers": state["total_tower_layers"],
+                    "offloaded_core_layers": state["offloaded_core_layers"],
                     "ram_used_gib": 18.4,
                     "ram_total_gib": 64.0,
                     "process_ram_gib": 1.2,
@@ -325,6 +345,42 @@ def run_console_chrome_e2e() -> None:
                 for g in state["gpus"]:
                     g["active"] = g["index"] == dev
                 self._send(200, "application/json", json.dumps({"ok": True, "device_index": dev, "gpu": matched["name"]}).encode())
+                return
+            if self.path == "/api/vram/cap":
+                state["last_vram_cap_payload"] = obj
+                if state["vram_cap_mode"] == "insufficient":
+                    self._send(400, "application/json", b'{"error":"Insufficient VRAM even at maximum CPU offload"}')
+                    return
+                cap_mib = int(obj.get("vram_cap_mib", 0))
+                state["vram_cap_mib"] = cap_mib
+                if cap_mib == 0 or cap_mib >= 14848:
+                    state["process_vram_gib"] = 13.7
+                    state["vram_used_gib"] = 14.2
+                    state["resident_moe_layers"] = 40
+                    state["offloaded_tower_layers"] = 0
+                    state["dac"] = "cuda:0 (enc=gpu, dec=fp16+fp32snake)"
+                elif cap_mib >= 6144:
+                    cap_g = cap_mib / 1024.0
+                    state["process_vram_gib"] = round(cap_g - 0.3, 1)
+                    state["vram_used_gib"] = round(cap_g + 0.2, 1)
+                    state["resident_moe_layers"] = 12
+                    state["offloaded_tower_layers"] = 0
+                    state["dac"] = "cuda:0 (enc=cpu, dec=fp16+fp32snake)"
+                else:
+                    cap_g = cap_mib / 1024.0
+                    state["process_vram_gib"] = round(cap_g - 0.2, 1)
+                    state["vram_used_gib"] = round(cap_g + 0.3, 1)
+                    state["resident_moe_layers"] = 0
+                    state["offloaded_tower_layers"] = 4
+                    state["dac"] = "cpu (enc=cpu, dec=fp32)"
+                self._send(200, "application/json", json.dumps({
+                    "ok": True,
+                    "reloaded": True,
+                    "vram_cap_mib": cap_mib,
+                    "vram_cap_gib": round(cap_mib / 1024.0, 2),
+                    "model": state["active_model"],
+                    "dac": state["dac"],
+                }).encode())
                 return
             if self.path == "/api/tunnel/start":
                 if state["tunnel_start_mode"] == "missing":
@@ -485,6 +541,58 @@ def run_console_chrome_e2e() -> None:
         assert s2_gpu_rb["val"] == "1" and s2_gpu_rb["err"], s2_gpu_rb
         print("[OK] E2E 2: Live Model & Multi-GPU hot-swap + rollback verified")
 
+        # 2b) Usable VRAM slider, cap marker, presets, Apply & Reload + error preservation
+        s2_vram = cdp.eval("""
+          const sl = document.getElementById("vramCapSlider");
+          const initVal = parseFloat(sl.value);
+          const initReadout = document.getElementById("vramCapReadout").textContent;
+          const initBtn = document.getElementById("reloadVramBtn").textContent;
+          // Slide to 8.0 GiB on 24 GiB GPU 1
+          setVal(sl, "8");
+          await tick(50);
+          const dirtyMarker = !!document.getElementById("vramCapMarker");
+          const dirtyBtnPrimary = document.getElementById("reloadVramBtn").classList.contains("btn-primary");
+          const dirtyReadout = document.getElementById("vramCapReadout").textContent;
+          document.getElementById("reloadVramBtn").click();
+          await tick(250);
+          const afterOk = document.getElementById("statusBox").classList.contains("ok");
+          const afterPlan = document.getElementById("vramPlanHint").textContent;
+          const afterProc = document.getElementById("procVramReadout").textContent;
+          const staleAudioCleared = !document.getElementById("outAudio").getAttribute("src") && document.getElementById("dlLink").classList.contains("hidden");
+          // Click Full-resident preset chip (14.5 GiB) -> reload
+          document.getElementById("vramFullPresetBtn").click();
+          await tick(50);
+          const fullDraft = parseFloat(sl.value);
+          // Click Auto preset chip -> reload back to 0 (Auto)
+          document.getElementById("vramAutoPresetBtn").click();
+          await tick(50);
+          document.getElementById("reloadVramBtn").click();
+          await tick(250);
+          const autoMarkerGone = !document.getElementById("vramCapMarker");
+          const autoPlan = document.getElementById("vramPlanHint").textContent;
+          return { initVal, initReadout, initBtn, dirtyMarker, dirtyBtnPrimary, dirtyReadout, afterOk, afterPlan, afterProc, staleAudioCleared, fullDraft, autoMarkerGone, autoPlan };
+        """)
+        assert s2_vram["initVal"] == 24.0 and s2_vram["dirtyMarker"] and s2_vram["dirtyBtnPrimary"], s2_vram
+        assert s2_vram["staleAudioCleared"], s2_vram
+        assert "8.0" in s2_vram["dirtyReadout"] and s2_vram["afterOk"] and "12/40" in s2_vram["afterPlan"] and "7.7" in s2_vram["afterProc"], s2_vram
+        assert s2_vram["fullDraft"] == 14.5 and s2_vram["autoMarkerGone"] and "40/40" in s2_vram["autoPlan"], s2_vram
+        assert state["last_vram_cap_payload"] == {"vram_cap_mib": 0, "reload": True}, state["last_vram_cap_payload"]
+
+        state["vram_cap_mode"] = "insufficient"
+        s2_vram_err = cdp.eval("""
+          setVal(document.getElementById("vramCapSlider"), "4");
+          await tick(40);
+          document.getElementById("reloadVramBtn").click();
+          await tick(250);
+          return {
+            err: document.getElementById("statusBox").classList.contains("err"),
+            revertedVal: parseFloat(document.getElementById("vramCapSlider").value),
+          };
+        """)
+        assert s2_vram_err["err"] and s2_vram_err["revertedVal"] == 24.0, s2_vram_err
+        state["vram_cap_mode"] = "ok"
+        print("[OK] E2E 2b: Usable VRAM slider, cap marker, presets, reload & error rollback verified")
+
         # 3) Direct Main-Page Cloudflare Quick Tunnel (missing hint, start -> secret reveal/clear -> stop)
         state["tunnel_start_mode"] = "missing"
         s3_miss = cdp.eval("""
@@ -559,11 +667,19 @@ def run_console_chrome_e2e() -> None:
         assert state["last_stream_payload"]["references"][0]["preset"] == "ref_a.wav", state["last_stream_payload"]
         assert "save_history" not in state["last_stream_payload"], state["last_stream_payload"]
 
-        # Scoped cancel mid-stream
+        # Scoped cancel mid-stream + verify live streaming bar replaces native audio player while streaming
         state["stream_delay_s"] = 0.5
         state["last_cancel_payload"] = None
         cdp.eval('document.getElementById("genBtn").click();')
         time.sleep(0.15)
+        mid_stream = cdp.eval("""
+          return {
+            hasLiveBar: !!document.getElementById("liveStreamBar"),
+            outHidden: document.getElementById("outAudio").classList.contains("hidden"),
+            outSrc: document.getElementById("outAudio").getAttribute("src"),
+          };
+        """)
+        assert mid_stream["hasLiveBar"] and mid_stream["outHidden"] and not mid_stream["outSrc"], mid_stream
         cdp.eval('document.getElementById("stopBtn").click();')
         time.sleep(0.25)
         assert state["last_cancel_payload"] == {"request_id": 77}, state["last_cancel_payload"]

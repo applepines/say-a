@@ -3,6 +3,8 @@
 
 #include "server_internal.h"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -231,6 +233,103 @@ void handle_device_switch(SockFd fd, const HttpRequest& req, ServerRuntime* rt) 
             send_http_response(fd, 400, "Bad Request", "application/json", body.data(), body.size());
         } else {
             const std::string body = "{\"error\":\"failed to switch GPU (check server logs / free VRAM)\"}";
+            send_http_response(fd, 500, "Internal Server Error", "application/json", body.data(), body.size());
+        }
+    }
+}
+
+void handle_vram_cap_reload(SockFd fd, const HttpRequest& req, ServerRuntime* rt) {
+    const auto t0 = Clock::now();
+    auto elapsed_ms = [&]() -> double {
+        return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+    };
+    yyjson_doc* doc = yyjson_read(req.body.data(), req.body.size(), 0);
+    if (!doc) {
+        log_http_event(req.method, req.path, 400, elapsed_ms(), "invalid JSON");
+        const std::string body = "{\"error\":\"invalid JSON\"}";
+        send_http_response(fd, 400, "Bad Request", "application/json", body.data(), body.size());
+        return;
+    }
+    yyjson_val* root = yyjson_doc_get_root(doc);
+    uint64_t target_cap_mib = 0;
+    bool force_reload = true;
+    std::string parse_err;
+    const bool valid = parse_vram_cap_request_mib(root, target_cap_mib, force_reload, parse_err);
+    yyjson_doc_free(doc);
+    if (!valid) {
+        log_http_event(req.method, req.path, 400, elapsed_ms(), parse_err);
+        const std::string body = "{\"error\":\"" + json_escape(parse_err) + "\"}";
+        send_http_response(fd, 400, "Bad Request", "application/json", body.data(), body.size());
+        return;
+    }
+
+    FifoGenGate::Lease lease = rt->gen_gate.acquire(std::chrono::seconds(120), fd);
+    if (!lease.acquired()) {
+        send_gate_error(fd, lease, &req);
+        return;
+    }
+    try {
+        const uint64_t target_cap_bytes = target_cap_mib << 20;
+        const bool reloaded = update_vram_cap_and_reload_locked(rt, target_cap_bytes, force_reload);
+        RuntimeInfoSnapshot snap;
+        int cur_dev = 0;
+        std::string cur_gpu;
+        {
+            std::lock_guard<std::mutex> ilk(rt->info_mutex);
+            snap = rt->info;
+            cur_dev = rt->device_idx;
+            cur_gpu = rt->gpu_name;
+        }
+        const GpuInfo live_gpu = probe_gpu_memory(cur_dev, /*allow_cuda_ctx_init=*/false);
+        size_t free_b = 0, total_b = 0, proc_vram_b = 0;
+        if (live_gpu.cuda_mem_valid) {
+            free_b = live_gpu.free_bytes;
+            total_b = live_gpu.total_bytes;
+            proc_vram_b = live_gpu.process_vram_bytes;
+        } else {
+            CudaDeviceGuard cg(cur_dev);
+            (void)cudaMemGetInfo(&free_b, &total_b);
+        }
+        if (proc_vram_b == 0 && snap.loaded && snap.vram_est_mib > 0) {
+            const uint64_t est_b = snap.vram_est_mib << 20;
+            proc_vram_b = static_cast<size_t>(std::min<uint64_t>(est_b, total_b > free_b ? (total_b - free_b) : est_b));
+        }
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(2)
+            << "{\"ok\":true,\"reloaded\":" << (reloaded ? "true" : "false")
+            << ",\"vram_cap_mib\":" << snap.vram_cap_mib
+            << ",\"vram_cap_gib\":" << (static_cast<double>(snap.vram_cap_mib) / 1024.0)
+            << ",\"vram_min_mib\":" << snap.vram_min_mib
+            << ",\"vram_full_mib\":" << snap.vram_full_mib
+            << ",\"vram_est_mib\":" << snap.vram_est_mib
+            << ",\"device_index\":" << cur_dev
+            << ",\"gpu\":\"" << json_escape(cur_gpu) << "\""
+            << ",\"model\":\"" << json_escape(snap.model) << "\""
+            << ",\"dtype\":\"" << json_escape(snap.dtype) << "\""
+            << ",\"plan\":\"" << json_escape(snap.plan) << "\""
+            << ",\"dac\":\"" << json_escape(snap.dac) << "\""
+            << ",\"max_seq_len\":" << snap.max_seq_len
+            << ",\"vram_used_gib\":" << (static_cast<double>(total_b - free_b) / (1024.0 * 1024.0 * 1024.0))
+            << ",\"vram_total_gib\":" << (static_cast<double>(total_b) / (1024.0 * 1024.0 * 1024.0))
+            << ",\"process_vram_gib\":" << (static_cast<double>(proc_vram_b) / (1024.0 * 1024.0 * 1024.0))
+            << "}";
+        const std::string body = oss.str();
+        send_http_response(fd, 200, "OK", "application/json; charset=utf-8", body.data(), body.size());
+        log_http_event(req.method, req.path, 200, elapsed_ms(),
+                       "vram_cap_mib=" + std::to_string(snap.vram_cap_mib) +
+                       " reloaded=" + (reloaded ? "true" : "false"));
+    } catch (const std::invalid_argument& ex) {
+        log_http_event(req.method, req.path, 400, elapsed_ms(), ex.what());
+        const std::string body = "{\"error\":\"" + json_escape(ex.what()) + "\"}";
+        send_http_response(fd, 400, "Bad Request", "application/json", body.data(), body.size());
+    } catch (const std::exception& ex) {
+        log_http_event(req.method, req.path, 500, elapsed_ms(), ex.what());
+        const std::string msg = ex.what();
+        if (msg.find("Insufficient VRAM") != std::string::npos) {
+            const std::string body = "{\"error\":\"" + json_escape(msg) + "\"}";
+            send_http_response(fd, 400, "Bad Request", "application/json", body.data(), body.size());
+        } else {
+            const std::string body = "{\"error\":\"failed to reload model with VRAM limit (check server logs)\"}";
             send_http_response(fd, 500, "Internal Server Error", "application/json", body.data(), body.size());
         }
     }
@@ -513,6 +612,89 @@ void handle_tts_batch(SockFd fd, const HttpRequest& req, ServerRuntime* rt) {
 
 } // namespace
 
+bool parse_vram_cap_request_mib(
+    yyjson_val* root,
+    uint64_t& out_cap_mib,
+    bool& out_reload,
+    std::string& err_out
+) {
+    out_cap_mib = 0;
+    out_reload = true;
+    err_out.clear();
+    if (!root || !yyjson_is_obj(root)) {
+        err_out = "request body must be a JSON object";
+        return false;
+    }
+
+    yyjson_val* rel_v = yyjson_obj_get(root, "reload");
+    if (rel_v != nullptr) {
+        if (!yyjson_is_bool(rel_v)) {
+            err_out = "'reload' must be a boolean";
+            return false;
+        }
+        out_reload = yyjson_get_bool(rel_v);
+    }
+
+    yyjson_val* mib_v = yyjson_obj_get(root, "vram_cap_mib");
+    yyjson_val* gib_v = yyjson_obj_get(root, "vram_cap_gib");
+    if (mib_v != nullptr && gib_v != nullptr) {
+        err_out = "specify either 'vram_cap_mib' or 'vram_cap_gib', not both";
+        return false;
+    }
+    if (mib_v == nullptr && gib_v == nullptr) {
+        err_out = "missing 'vram_cap_mib' or 'vram_cap_gib'";
+        return false;
+    }
+
+    constexpr uint64_t kMinCapMib = 1024u;
+    constexpr uint64_t kMaxCapMib = 1024u * 1024u; // 1024 GiB
+    if (mib_v != nullptr) {
+        if (yyjson_is_null(mib_v)) {
+            out_cap_mib = 0;
+            return true;
+        }
+        if (yyjson_is_uint(mib_v)) {
+            const uint64_t v = yyjson_get_uint(mib_v);
+            if (v == 0 || (v >= kMinCapMib && v <= kMaxCapMib)) {
+                out_cap_mib = v;
+                return true;
+            }
+        } else if (yyjson_is_sint(mib_v)) {
+            const int64_t v = yyjson_get_sint(mib_v);
+            if (v == 0 || (v >= static_cast<int64_t>(kMinCapMib) && v <= static_cast<int64_t>(kMaxCapMib))) {
+                out_cap_mib = static_cast<uint64_t>(v);
+                return true;
+            }
+        }
+        err_out = "'vram_cap_mib' must be 0 (auto) or an integer in [1024, 1048576]";
+        return false;
+    }
+
+    if (yyjson_is_null(gib_v)) {
+        out_cap_mib = 0;
+        return true;
+    }
+    if (!yyjson_is_num(gib_v)) {
+        err_out = "'vram_cap_gib' must be 0 (auto) or a number in [1.0, 1024.0]";
+        return false;
+    }
+    const double g = yyjson_get_num(gib_v);
+    if (!std::isfinite(g) || g < 0.0 || g > 1024.0) {
+        err_out = "'vram_cap_gib' must be 0 (auto) or a number in [1.0, 1024.0]";
+        return false;
+    }
+    if (g == 0.0) {
+        out_cap_mib = 0;
+        return true;
+    }
+    if (g < 1.0) {
+        err_out = "'vram_cap_gib' must be 0 (auto) or >= 1.0 GiB";
+        return false;
+    }
+    out_cap_mib = std::clamp<uint64_t>(static_cast<uint64_t>(std::llround(g * 1024.0)), kMinCapMib, kMaxCapMib);
+    return true;
+}
+
 void handle_http_client(SockFd fd, ServerRuntime* rt) {
     struct ConnCountGuard {
         ServerRuntime* r;
@@ -653,8 +835,8 @@ void handle_http_client(SockFd fd, ServerRuntime* rt) {
                 return;
             }
         } else if (req.path == "/v1/tts" || req.path == "/v1/tts/batch" || req.path == "/v1/audio/speech" ||
-            req.path == "/api/model/switch" || req.path == "/api/device/switch" || req.path == "/api/cache/clear" ||
-            req.path == "/api/security/ip-whitelist" ||
+            req.path == "/api/model/switch" || req.path == "/api/device/switch" || req.path == "/api/vram/cap" ||
+            req.path == "/api/cache/clear" || req.path == "/api/security/ip-whitelist" ||
             req.path == "/api/cancel" || req.path == "/api/login" || req.path == "/api/tunnel/start" ||
             req.path == "/api/tunnel/stop") {
             if (!is_strict_json_ct(/*required=*/false)) {
@@ -808,7 +990,7 @@ void handle_http_client(SockFd fd, ServerRuntime* rt) {
             std::lock_guard<std::mutex> ilk(rt->info_mutex);
             if (rt->model) {
                 uint64_t est = rt->model->plan.estimated_peak_vram_bytes;
-                if (rt->dec_codec.using_cuda()) est += (rt->opts.dac_fp32 ? (850ull << 20) : (480ull << 20));
+                if (rt->dec_codec.using_cuda()) est += estimated_dac_decoder_vram_bytes(rt->opts.dac_fp32);
                 if (rt->enc_codec.has_encoder() && rt->enc_codec.using_cuda()) est += (794ull << 20);
                 proc_vram_b = static_cast<size_t>(std::min<uint64_t>(est, total_b > free_b ? (total_b - free_b) : est));
             }
@@ -908,6 +1090,15 @@ void handle_http_client(SockFd fd, ServerRuntime* rt) {
             << ",\"vram_used_gib\":" << used_gib
             << ",\"vram_total_gib\":" << tot_gib
             << ",\"process_vram_gib\":" << proc_vram_gib
+            << ",\"vram_cap_mib\":" << snap.vram_cap_mib
+            << ",\"vram_min_mib\":" << snap.vram_min_mib
+            << ",\"vram_full_mib\":" << snap.vram_full_mib
+            << ",\"vram_est_mib\":" << snap.vram_est_mib
+            << ",\"resident_moe_layers\":" << snap.resident_moe_layers
+            << ",\"total_moe_layers\":" << snap.total_moe_layers
+            << ",\"offloaded_tower_layers\":" << snap.offloaded_tower_layers
+            << ",\"total_tower_layers\":" << snap.total_tower_layers
+            << ",\"offloaded_core_layers\":" << snap.offloaded_core_layers
             << ",\"ram_used_gib\":" << ram_used_gib
             << ",\"ram_total_gib\":" << ram_tot_gib
             << ",\"process_ram_gib\":" << proc_ram_gib
@@ -1124,6 +1315,11 @@ void handle_http_client(SockFd fd, ServerRuntime* rt) {
 
     if (req.method == "POST" && req.path == "/api/device/switch") {
         handle_device_switch(fd, req, rt);
+        return;
+    }
+
+    if (req.method == "POST" && req.path == "/api/vram/cap") {
+        handle_vram_cap_reload(fd, req, rt);
         return;
     }
 
